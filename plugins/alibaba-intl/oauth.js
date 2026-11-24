@@ -27,11 +27,11 @@ class AlibabaOAuth {
     // 授权端点
     this.authUrl = config.authUrl || 'https://login.alibaba.com/v2/common_second_part_login.htm';
 
-    // 回调端点（使用本地服务器）
-    this.callbackGateway = config.callbackGateway || 'http://localhost:3800/api/plugins/alibaba-international/auth/callback';
+    // 回调端点（使用阿里巴巴官方MCP网关）
+    this.callbackGateway = config.callbackGateway || 'https://phoenix-gw.alibaba.com/mcp/alibaba/callback';
 
-    // Token 端点（阿里巴巴官方API）
-    this.tokenUrl = config.tokenUrl || 'https://gw.open.1688.com/openapi/param2/1/com.alibaba.account/token.oauth2.getToken';
+    // Token 端点（阿里巴巴MCP网关）
+    this.tokenUrl = config.tokenUrl || 'https://phoenix-gw.alibaba.com/mcp/alibaba/token';
 
     // 本地回调服务器配置
     this.localCallbackPort = config.localCallbackPort || 3000;
