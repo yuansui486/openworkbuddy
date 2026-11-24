@@ -1,6 +1,7 @@
 const BasePlugin = require('../base');
 const AlibabaApiClient = require('./api-client');
-const AlibabaOAuth = require('./oauth');
+const PhoenixGatewayClient = require('./phoenix-gateway-client');
+const AccioAuth = require('./accio-auth');
 const TokenManager = require('./token-manager');
 const OAuthCallbackServer = require('./oauth-server');
 const OAuthUI = require('./auth-ui');
@@ -28,6 +29,9 @@ class AlibabaIntlPlugin extends BasePlugin {
       'getSupplierInfo',
       'searchProducts',
       'comparePrice',
+      'loginAccio',
+      'getAccioLoginStatus',
+      'logoutAccio',
       'authorize',
       'getAuthStatus',
       'revokeAuth'
@@ -80,14 +84,27 @@ class AlibabaIntlPlugin extends BasePlugin {
     console.log(`[AlibabaIntl] Mode: ${this.mode}`);
     console.log(`[AlibabaIntl] OAuth Enabled: ${this.enableOAuth}`);
 
-    // 初始化 OAuth 组件（如果启用）
+    // 初始化 Phoenix Gateway 客户端（如果启用OAuth）
     if (this.enableOAuth) {
-      this.oauth = new AlibabaOAuth(this.oauthConfig);
+      // 初始化 Accio 认证模块
+      this.accioAuth = new AccioAuth({
+        loginBaseUrl: this.config.accioLoginUrl || 'https://www.accio.com',
+        tokenFile: path.join(__dirname, '.auth', 'accio-token.json')
+      });
+
+      this.phoenixGateway = new PhoenixGatewayClient({
+        gatewayBaseUrl: this.config.gatewayBaseUrl || 'https://phoenix-gw.alibaba.com',
+        connectorId: 'alibaba-international',
+        accountId: this.config.accountId || 'default',
+        pollInterval: 3000,
+        pollTimeout: 30000,
+        accioAuth: this.accioAuth  // 传入Accio认证模块
+      });
 
       this.tokenManager = new TokenManager({
         storageDir: path.join(__dirname, '.auth'),
-        oauth: this.oauth,
-        autoRefresh: true
+        oauth: null,  // Phoenix Gateway管理token
+        autoRefresh: false
       });
 
       this.callbackServer = new OAuthCallbackServer({
@@ -200,33 +217,64 @@ class AlibabaIntlPlugin extends BasePlugin {
       throw new Error('OAuth is not enabled in plugin configuration');
     }
 
-    if (!this.oauthUI) {
-      throw new Error('OAuth UI not initialized');
+    if (!this.phoenixGateway) {
+      throw new Error('Phoenix Gateway not initialized');
     }
 
     try {
-      const result = await this.oauthUI.startAuthFlow();
+      console.log('[AlibabaIntl] Starting Phoenix Gateway authorization...');
 
-      // 如果授权成功，切换到 OAuth 模式
-      if (result.success && !result.alreadyAuthorized) {
-        this.mode = 'oauth';
+      const accountId = params.accountId || 'default';
 
-        // 重新初始化 API 客户端
-        const accessToken = await this.tokenManager.getAccessToken();
-        this.apiClient = new AlibabaApiClient({
-          accessToken: accessToken,
-          baseUrl: this.baseUrl,
-          timeout: this.timeout,
-          mode: 'oauth'
-        });
+      // 步骤1: 请求授权URL
+      const authResponse = await this.phoenixGateway.startAuth(accountId, {});
+      console.log('[AlibabaIntl] Auth URL received, opening browser...');
 
-        console.log('[AlibabaIntl] Switched to OAuth mode');
+      // 步骤2: 打开浏览器（使用OAuthUI显示）
+      if (this.oauthUI) {
+        // 使用现有UI显示授权URL
+        await this.oauthUI.openAuthUrl(authResponse.authUrl);
+      } else {
+        // 或者返回URL让前端处理
+        console.log('[AlibabaIntl] Auth URL:', authResponse.authUrl);
       }
 
-      return result;
+      // 步骤3: 轮询状态
+      console.log('[AlibabaIntl] Polling for authorization status...');
+      const finalStatus = await this.phoenixGateway.pollStatus(accountId, (status) => {
+        console.log('[AlibabaIntl] Status update:', status);
+      });
+
+      if (finalStatus === 'connected') {
+        console.log('[AlibabaIntl] Authorization successful!');
+
+        // 切换到 OAuth 模式
+        this.mode = 'oauth';
+
+        // 保存授权状态
+        await this.tokenManager.saveToken({
+          accountId,
+          status: 'connected',
+          authorizedAt: new Date().toISOString()
+        });
+
+        return {
+          success: true,
+          message: 'Authorization successful',
+          accountId,
+          authUrl: authResponse.authUrl
+        };
+      } else {
+        throw new Error(`Authorization failed with status: ${finalStatus}`);
+      }
+
     } catch (error) {
       console.error('[AlibabaIntl] Authorization failed:', error.message);
-      throw error;
+      return {
+        success: false,
+        error: error.message,
+        message: 'Authorization failed. Please try again.'
+      };
     }
   }
 
@@ -243,25 +291,43 @@ class AlibabaIntlPlugin extends BasePlugin {
       };
     }
 
-    if (!this.tokenManager) {
+    if (!this.phoenixGateway) {
       return {
         success: true,
         oauthEnabled: true,
         authorized: false,
-        message: 'Token manager not initialized'
+        message: 'Phoenix Gateway not initialized'
       };
     }
 
     try {
-      const tokenInfo = await this.tokenManager.getTokenInfo();
-      const status = this.oauth.getAuthStatus(await this.tokenManager.loadToken(false));
+      // 从Phoenix Gateway获取状态
+      const statusResponse = await this.phoenixGateway.getStatus();
+
+      // 检查是否有已连接的账户
+      let authorized = false;
+      let accountInfo = null;
+
+      if (statusResponse.stores && Array.isArray(statusResponse.stores)) {
+        for (const store of statusResponse.stores) {
+          if (store.accounts && Array.isArray(store.accounts)) {
+            const connectedAccount = store.accounts.find(acc => acc.status === 'connected');
+            if (connectedAccount) {
+              authorized = true;
+              accountInfo = connectedAccount;
+              break;
+            }
+          }
+        }
+      }
 
       return {
         success: true,
         oauthEnabled: true,
-        ...tokenInfo,
-        ...status,
-        currentMode: this.mode
+        authorized,
+        accountInfo,
+        currentMode: this.mode,
+        gatewayUrl: this.phoenixGateway.gatewayBaseUrl
       };
     } catch (error) {
       console.error('[AlibabaIntl] Get auth status failed:', error.message);
@@ -269,6 +335,101 @@ class AlibabaIntlPlugin extends BasePlugin {
         success: false,
         oauthEnabled: true,
         authorized: false,
+        error: error.message
+      };
+    }
+  }
+
+  /**
+   * 登录 Accio 账号
+   * Login to Accio account
+   */
+  async loginAccio(params = {}) {
+    if (!this.accioAuth) {
+      throw new Error('Accio auth not initialized');
+    }
+
+    const { email, password } = params;
+
+    if (!email || !password) {
+      return {
+        success: false,
+        error: 'Email and password are required'
+      };
+    }
+
+    try {
+      console.log('[AlibabaIntl] Logging in to Accio...');
+      const result = await this.accioAuth.login(email, password);
+
+      if (result.success) {
+        console.log('[AlibabaIntl] Accio login successful');
+      }
+
+      return result;
+    } catch (error) {
+      console.error('[AlibabaIntl] Accio login failed:', error.message);
+      return {
+        success: false,
+        error: error.message
+      };
+    }
+  }
+
+  /**
+   * 获取 Accio 登录状态
+   * Get Accio login status
+   */
+  async getAccioLoginStatus() {
+    if (!this.accioAuth) {
+      return {
+        success: true,
+        loggedIn: false,
+        message: 'Accio auth not initialized'
+      };
+    }
+
+    try {
+      const isLoggedIn = await this.accioAuth.isLoggedIn();
+      const token = await this.accioAuth.getToken();
+
+      return {
+        success: true,
+        loggedIn: isLoggedIn,
+        hasToken: !!token,
+        tokenExpiry: this.accioAuth.tokenExpiry
+      };
+    } catch (error) {
+      console.error('[AlibabaIntl] Get Accio login status failed:', error.message);
+      return {
+        success: false,
+        loggedIn: false,
+        error: error.message
+      };
+    }
+  }
+
+  /**
+   * 登出 Accio 账号
+   * Logout from Accio account
+   */
+  async logoutAccio() {
+    if (!this.accioAuth) {
+      throw new Error('Accio auth not initialized');
+    }
+
+    try {
+      await this.accioAuth.logout();
+      console.log('[AlibabaIntl] Accio logout successful');
+
+      return {
+        success: true,
+        message: 'Logged out from Accio'
+      };
+    } catch (error) {
+      console.error('[AlibabaIntl] Accio logout failed:', error.message);
+      return {
+        success: false,
         error: error.message
       };
     }
