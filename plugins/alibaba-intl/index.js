@@ -42,10 +42,10 @@ class AlibabaIntlPlugin extends BasePlugin {
       clientId: config.oauthClientId || config.clientId || '',
       clientSecret: config.oauthClientSecret || config.clientSecret || '',
       appScene: config.oauthAppScene || 'openworkbuddy',
-      authUrl: config.oauthAuthUrl || 'https://login.alibaba.com/v2/common_second_part_login.htm',
-      callbackGateway: config.oauthCallbackGateway || 'https://phoenix-gw.alibaba.com/mcp/alibaba/callback',
-      tokenUrl: config.oauthTokenUrl || 'https://phoenix-gw.alibaba.com/mcp/alibaba/token',
-      localCallbackPort: config.oauthCallbackPort || 3000,
+      authUrl: config.oauthAuthUrl || 'https://auth.1688.com/oauth/authorize',
+      callbackGateway: config.oauthCallbackGateway || 'http://localhost:3800/api/plugins/alibaba-international/auth/callback',
+      tokenUrl: config.oauthTokenUrl || 'https://gw.open.1688.com/openapi/param2/1/system.oauth2/getToken',
+      localCallbackPort: config.oauthCallbackPort || 3800,
       usePKCE: false // 阿里巴巴不支持PKCE
     };
 
