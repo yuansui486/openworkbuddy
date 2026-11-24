@@ -1533,8 +1533,89 @@ app.use(relay.createRouter({
   limiter: relayLimiter,
 }));
 
-// OAuth 回调端点必须在 authGuard 之前，因为阿里巴巴调用时不带 session
-app.get("/api/plugins/:pluginId/auth/callback", pluginAuthRoutes);
+// OAuth 回调端点必须在 authGuard 之前（公开访问，阿里巴巴调用时不带 session）
+app.get("/api/plugins/:pluginId/auth/callback", async (req, res) => {
+  try {
+    const { pluginId } = req.params;
+    const { code, state } = req.query;
+
+    console.log(`[OAuth Callback] pluginId=${pluginId}, state=${state}, code=${code ? '存在' : '缺失'}`);
+
+    if (!code) {
+      return res.status(400).send(`
+        <html>
+          <head><title>授权失败</title></head>
+          <body style="font-family: sans-serif; text-align: center; padding: 50px;">
+            <h1>❌ 授权失败</h1>
+            <p>未收到授权码</p>
+            <button onclick="window.close()">关闭窗口</button>
+          </body>
+        </html>
+      `);
+    }
+
+    // 动态加载插件
+    const path = require('path');
+    const pluginDirMap = {
+      'alibaba-international': 'alibaba-intl',
+      'exchange-rate': 'exchange-rate',
+      'google-trends': 'google-trends',
+      'hs-code-lookup': 'hs-code',
+      'shipping-calculator': 'shipping-calculator'
+    };
+
+    const pluginDir = pluginDirMap[pluginId] || pluginId;
+    const pluginPath = path.join(__dirname, 'plugins', pluginDir);
+    const PluginClass = require(pluginPath);
+    const plugin = new PluginClass({ mode: 'oauth', enableOAuth: true });
+
+    if (typeof plugin.onInit === 'function') {
+      await plugin.onInit();
+    }
+
+    // 交换 Token
+    if (plugin.oauth && typeof plugin.oauth.exchangeCodeForToken === 'function') {
+      const tokenResult = await plugin.oauth.exchangeCodeForToken(code);
+
+      if (tokenResult && tokenResult.access_token) {
+        await plugin.tokenManager.saveToken({
+          access_token: tokenResult.access_token,
+          refresh_token: tokenResult.refresh_token,
+          expires_in: tokenResult.expires_in,
+          token_type: tokenResult.token_type
+        });
+
+        console.log('[OAuth Callback] ✅ 授权成功');
+
+        return res.send(`
+          <html>
+            <head><title>授权成功</title></head>
+            <body style="font-family: sans-serif; text-align: center; padding: 50px;">
+              <h1>✅ 授权成功</h1>
+              <p>窗口将自动关闭...</p>
+              <script>setTimeout(() => window.close(), 2000);</script>
+            </body>
+          </html>
+        `);
+      }
+    }
+
+    throw new Error('Token 交换失败');
+
+  } catch (error) {
+    console.error('[OAuth Callback] 错误:', error);
+    res.status(500).send(`
+      <html>
+        <head><title>授权失败</title></head>
+        <body style="font-family: sans-serif; text-align: center; padding: 50px;">
+          <h1>❌ 授权失败</h1>
+          <p>${error.message}</p>
+          <button onclick="window.close()">关闭窗口</button>
+        </body>
+      </html>
+    `);
+  }
+});
 
 app.use(account.authGuard); // 其余 /api/* 与 /im/*（除外部回调）需要登录
 app.use("/api/session/:id", (req, res, next) => {

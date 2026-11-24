@@ -1986,7 +1986,8 @@ const PUBLIC_IM_OWN = /^\/im\/u\/[a-z0-9_-]{1,80}\/(task|feishu\/events|wecom\/e
 // 握手接口不需要登录。它只回「我是 OpenWorkBuddy、哪一版」，不带任何配置和数据——
 // 桌面壳在端口被占时靠它区分「另一台自己人」和「别的程序」（见 server.js 的 portHeldByUs）。
 // 摆在登录闸后面的话，一台还没登录的实例会回 401，壳就把自己人当成陌生人，转头换个口又起一台。
-const PUBLIC_API = new Set(["/api/ping"]);
+// OAuth 回调端点也需要公开访问（阿里巴巴调用时不带 session）
+const PUBLIC_API = new Set(["/api/ping", "/api/plugins/alibaba-international/auth/callback"]);
 
 /** 登录守卫：/api/*（除 /api/auth/*）与 UI 用的 /im/status 等需要已登录，其余放行 */
 /**
