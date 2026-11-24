@@ -5,7 +5,7 @@ const path = require('path');
 
 /**
  * Accio 账号认证模块
- * 用于登录 Accio 并获取认证 token
+ * 支持手机号+验证码登录（自动注册）
  */
 class AccioAuth {
   constructor(config = {}) {
@@ -27,17 +27,97 @@ class AccioAuth {
   }
 
   /**
-   * 登录 Accio
+   * 发送验证码到手机
+   * @param {string} phone - 手机号（带国家码，如：+86 13800138000 或 13800138000）
+   * @returns {Promise<{success: boolean, message?: string, error?: string}>}
+   */
+  async sendVerificationCode(phone) {
+    try {
+      console.log('[AccioAuth] Sending verification code to:', phone);
+
+      // 格式化手机号
+      const formattedPhone = this._formatPhone(phone);
+
+      // 调用 Accio 发送验证码 API
+      const response = await this._request('POST', '/api/auth/send-code', {
+        phone: formattedPhone,
+        type: 'login' // login 或 register，但Accio会自动处理
+      });
+
+      console.log('[AccioAuth] Verification code sent');
+      return {
+        success: true,
+        message: 'Verification code sent successfully',
+        phone: formattedPhone
+      };
+    } catch (error) {
+      console.error('[AccioAuth] Failed to send verification code:', error.message);
+      return {
+        success: false,
+        error: error.message
+      };
+    }
+  }
+
+  /**
+   * 验证码登录（自动注册）
+   * @param {string} phone - 手机号
+   * @param {string} code - 验证码
+   * @returns {Promise<{success: boolean, token?: string, isNewUser?: boolean, error?: string}>}
+   */
+  async loginWithCode(phone, code) {
+    try {
+      console.log('[AccioAuth] Logging in with verification code...');
+
+      // 格式化手机号
+      const formattedPhone = this._formatPhone(phone);
+
+      // 调用 Accio 验证码登录 API
+      const response = await this._request('POST', '/api/auth/verify-code', {
+        phone: formattedPhone,
+        code: code
+      });
+
+      if (response.token || response.accessToken) {
+        this.token = response.token || response.accessToken;
+        this.tokenExpiry = response.expiresAt || Date.now() + 24 * 60 * 60 * 1000; // 默认24小时
+
+        // 保存 token
+        await this.saveToken();
+
+        const isNewUser = response.isNewUser || false;
+        console.log(`[AccioAuth] Login successful${isNewUser ? ' (new user registered)' : ''}`);
+
+        return {
+          success: true,
+          token: this.token,
+          expiresAt: this.tokenExpiry,
+          isNewUser: isNewUser,
+          userId: response.userId || response.user?.id
+        };
+      } else {
+        throw new Error('No token returned from login');
+      }
+    } catch (error) {
+      console.error('[AccioAuth] Login failed:', error.message);
+      return {
+        success: false,
+        error: error.message
+      };
+    }
+  }
+
+  /**
+   * 传统邮箱+密码登录（备用方式）
    * @param {string} email - 邮箱
    * @param {string} password - 密码
    * @returns {Promise<{success: boolean, token?: string, error?: string}>}
    */
   async login(email, password) {
     try {
-      console.log('[AccioAuth] Logging in to Accio...');
+      console.log('[AccioAuth] Logging in with email/password...');
 
       // 调用 Accio 登录 API
-      // 注意：实际端点需要根据 Accio 的实际实现调整
       const response = await this._request('POST', '/api/auth/login', {
         email,
         password
@@ -45,7 +125,7 @@ class AccioAuth {
 
       if (response.token || response.accessToken) {
         this.token = response.token || response.accessToken;
-        this.tokenExpiry = response.expiresAt || Date.now() + 24 * 60 * 60 * 1000; // 默认24小时
+        this.tokenExpiry = response.expiresAt || Date.now() + 24 * 60 * 60 * 1000;
 
         // 保存 token
         await this.saveToken();
@@ -66,6 +146,28 @@ class AccioAuth {
         error: error.message
       };
     }
+  }
+
+  /**
+   * 格式化手机号
+   * @private
+   */
+  _formatPhone(phone) {
+    // 移除空格、横线等
+    let formatted = phone.replace(/[\s\-()]/g, '');
+
+    // 如果没有国家码，默认添加+86（中国）
+    if (!formatted.startsWith('+')) {
+      // 如果是11位数字，认为是中国手机号
+      if (/^\d{11}$/.test(formatted)) {
+        formatted = '+86' + formatted;
+      } else {
+        // 否则尝试智能识别
+        formatted = '+' + formatted;
+      }
+    }
+
+    return formatted;
   }
 
   /**

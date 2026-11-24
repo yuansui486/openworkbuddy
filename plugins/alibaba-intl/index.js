@@ -29,6 +29,8 @@ class AlibabaIntlPlugin extends BasePlugin {
       'getSupplierInfo',
       'searchProducts',
       'comparePrice',
+      'sendAccioCode',
+      'loginAccioWithCode',
       'loginAccio',
       'getAccioLoginStatus',
       'logoutAccio',
@@ -341,8 +343,83 @@ class AlibabaIntlPlugin extends BasePlugin {
   }
 
   /**
-   * 登录 Accio 账号
-   * Login to Accio account
+   * 发送Accio验证码
+   * Send Accio verification code
+   */
+  async sendAccioCode(params = {}) {
+    if (!this.accioAuth) {
+      throw new Error('Accio auth not initialized');
+    }
+
+    const { phone } = params;
+
+    if (!phone) {
+      return {
+        success: false,
+        error: 'Phone number is required'
+      };
+    }
+
+    try {
+      console.log('[AlibabaIntl] Sending verification code...');
+      const result = await this.accioAuth.sendVerificationCode(phone);
+
+      if (result.success) {
+        console.log('[AlibabaIntl] Verification code sent');
+      }
+
+      return result;
+    } catch (error) {
+      console.error('[AlibabaIntl] Send code failed:', error.message);
+      return {
+        success: false,
+        error: error.message
+      };
+    }
+  }
+
+  /**
+   * 使用验证码登录Accio（自动注册）
+   * Login to Accio with verification code (auto register)
+   */
+  async loginAccioWithCode(params = {}) {
+    if (!this.accioAuth) {
+      throw new Error('Accio auth not initialized');
+    }
+
+    const { phone, code } = params;
+
+    if (!phone || !code) {
+      return {
+        success: false,
+        error: 'Phone number and verification code are required'
+      };
+    }
+
+    try {
+      console.log('[AlibabaIntl] Logging in with verification code...');
+      const result = await this.accioAuth.loginWithCode(phone, code);
+
+      if (result.success) {
+        const msg = result.isNewUser ?
+          'Accio login successful (new user registered)' :
+          'Accio login successful';
+        console.log('[AlibabaIntl]', msg);
+      }
+
+      return result;
+    } catch (error) {
+      console.error('[AlibabaIntl] Login with code failed:', error.message);
+      return {
+        success: false,
+        error: error.message
+      };
+    }
+  }
+
+  /**
+   * 登录 Accio 账号（邮箱密码方式）
+   * Login to Accio account (email/password)
    */
   async loginAccio(params = {}) {
     if (!this.accioAuth) {
