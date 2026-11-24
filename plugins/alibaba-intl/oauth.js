@@ -42,7 +42,8 @@ class AlibabaOAuth {
     this.timeout = config.timeout || 30000;
 
     // PKCE 支持（Proof Key for Code Exchange）
-    this.usePKCE = config.usePKCE !== false;
+    // 阿里巴巴不支持PKCE，禁用以避免授权页面白屏
+    this.usePKCE = false;
 
     // 授权作用域
     this.scopes = config.scopes || ['read', 'write'];

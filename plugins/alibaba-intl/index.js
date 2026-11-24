@@ -46,7 +46,7 @@ class AlibabaIntlPlugin extends BasePlugin {
       callbackGateway: config.oauthCallbackGateway || 'http://localhost:3800/api/plugins/alibaba-international/auth/callback',
       tokenUrl: config.oauthTokenUrl || 'https://gw.open.1688.com/openapi/param2/1/com.alibaba.account/token.oauth2.getToken',
       localCallbackPort: config.oauthCallbackPort || 3000,
-      usePKCE: config.oauthUsePKCE !== false
+      usePKCE: false // 阿里巴巴不支持PKCE
     };
 
     // API 配置（向后兼容）
