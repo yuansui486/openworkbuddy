@@ -1895,7 +1895,7 @@ function renderHubEditor() {
         </div>
         <div class="row"><div style="flex:1"><label>绑定技能 <span class="lh">干活前先加载，少勾几个</span></label>
           <div class="sk-pick" id="ef-skills">${skills.map(s =>
-            `<label class="${(x.skills || []).includes(s.name) ? "on" : ""}" title="${esc(s.description || "")}"><input type="checkbox" value="${esc(s.name)}" ${(x.skills || []).includes(s.name) ? "checked" : ""}>${esc(s.name)}</label>`).join("") || '<span class="ab-empty">还没有技能，去「技能」页装一个</span>'}</div></div></div>
+            `<label class="${(x.skills || []).includes(s.name) ? "on" : ""}" title="${esc(s.description || "")}"><input type="checkbox" value="${esc(s.name)}" ${(x.skills || []).includes(s.name) ? "checked" : ""}>${esc(extensionLabel(s.name))}</label>`).join("") || '<span class="ab-empty">还没有技能，去「技能」页装一个</span>'}</div></div></div>
         <div class="row"><div style="flex:1"><label>默认提示词 <span class="lh">角色设定：一句话角色 + 工作方式 + 红线</span></label>
           <textarea id="ef-sys" rows="8" placeholder="你是一名…&#10;&#10;工作方式：&#10;1) …&#10;&#10;红线：不编造数据和来源。">${esc(x.system || "")}</textarea></div></div>
         <div style="display:flex;gap:8px"><button class="btn-brand" id="ef-save">保存</button>
@@ -2060,7 +2060,7 @@ function skillExamples(md) {
 
 // ---- Tab 2：技能（技能包＝可热装的能力说明书） ----
 async function renderHubSkills(box) {
-  const list = hubState._skills.filter(s => hubMatch(hubState.q, s.name, s.description));
+  const list = hubState._skills.filter(s => hubMatch(hubState.q, s.name, extensionLabel(s.name), s.plugin, extensionLabel(s.plugin), s.description));
   // 技能装在这台服务器的 skills/ 目录里，一份大家共用：装/改/删归平台管理员，用是所有人的。
   // 「推荐技能」和「从 GitHub 安装」对普通成员整节都不画——那是一排他点了只会得到 403 的按钮，
   // 摆在那儿只是在推销他买不到的东西。
@@ -2086,8 +2086,8 @@ async function renderHubSkills(box) {
       ${list.map((s, i) => `
         <div class="ex-card" data-si="${i}">
           ${s.plugin ? `<span class="flag">插件</span>` : ""}
-          <div class="hd"><div class="av">${ic(s.plugin ? "puzzle" : "wrench")}</div><div class="nm"><span>${esc(s.name)}</span>${
-            s.plugin ? `<span class="al">来自插件 ${esc(s.plugin)}</span>` : ""}</div></div>
+          <div class="hd"><div class="av">${ic(s.plugin ? "puzzle" : "wrench")}</div><div class="nm"><span title="${esc(s.name)}">${esc(extensionLabel(s.name))}</span>${
+            s.plugin ? `<span class="al">来自插件 ${esc(extensionLabel(s.plugin))}</span>` : ""}</div></div>
           <div class="ds">${esc(s.description || "（无描述）")}</div>
           <div class="ops"><button class="primary sk-use">立即使用</button><button class="sk-view">正文</button>${
             s.plugin || !po ? "" : '<button class="sk-edit">修改</button><button class="sk-del">删除</button>'}</div>
@@ -2208,7 +2208,7 @@ async function renderHubSkills(box) {
     };
     const del = card.querySelector(".sk-del");
     if (del) del.onclick = async () => {
-      if (!(await askConfirm({ title: `删掉技能「${s.name}」？`, hint: "整个技能目录一起删掉，撤不回来。", ok: "删掉", danger: true }))) return;
+      if (!(await askConfirm({ title: `删掉技能「${extensionLabel(s.name)}」？`, hint: "整个技能目录一起删掉，撤不回来。", ok: "删掉", danger: true }))) return;
       const resp = await fetch("/api/skills/" + encodeURIComponent(s.name), { method: "DELETE" });
       if (!resp.ok) { const d = await resp.json().catch(() => ({})); return toast((d.error || "删除失败"), "circle-x"); }
       renderHubPage();
@@ -2225,7 +2225,7 @@ function renderHubSkillEditor() {
   const x = ed.data || {};
   box.innerHTML = `
     <div class="ex-editor">
-      <div class="hub-sec-title">${x.name ? `编辑技能「${esc(x.name)}」` : "手写一个技能"} <span class="sub">技能＝写给智能体看的操作说明书，它按需加载</span></div>
+      <div class="hub-sec-title">${x.name ? `编辑技能「${esc(extensionLabel(x.name))}」` : "手写一个技能"} <span class="sub">技能＝写给智能体看的操作说明书，它按需加载</span></div>
       <div class="row"><div style="flex:1 1 200px"><label>技能名</label><input id="skf-name" value="${esc(x.name || "")}" placeholder="如 feishu-doc"></div>
         <div style="flex:2 1 300px"><label>一句话描述（AI 据此判断什么任务该用它）</label><input id="skf-desc" value="${esc(x.description || "")}"></div></div>
       <div class="row"><div style="flex:1"><label>正文（Markdown：步骤、代码示例、注意事项）</label>
@@ -2318,8 +2318,8 @@ async function renderHubPlugins(box) {
   const data = await fetch("/api/plugins").then(r => r.json()).catch(() => ({ spec: "", plugins: [], mcp: { connected: [], failures: [] } }));
   if (seq !== box._seq) return;
   box.dataset.shown = "plugins";
-  const list = (data.plugins || []).filter(p => hubMatch(hubState.q, p.name, p.description, p.author,
-    (p.skills || []).map(s => s.name).join(" "), (p.mcp_servers || []).map(s => s.name).join(" ")));
+  const list = (data.plugins || []).filter(p => hubMatch(hubState.q, p.name, extensionLabel(p.name), p.description, p.author,
+    [...(p.skills || []), ...(p.mcp_servers || [])].map(s => [s.name, extensionLabel(s.name)].join(" ")).join(" ")));
   const conn = new Set(((data.mcp || {}).connected || []).map(c => c.name));
   const fails = Object.fromEntries((((data.mcp || {}).failures) || []).map(f => [f.name, f.error]));
   box.innerHTML = `
@@ -2339,21 +2339,15 @@ async function renderHubPlugins(box) {
         <div class="ex-card" data-pi="${i}">
           <span class="flag" style="${p.ok ? "" : "background:var(--owb-err);color:#fff"}">${p.ok ? ic("puzzle") + " 插件" : "装不上"}</span>
           <div class="hd"><div class="av">${ic(p.ok ? "puzzle" : "triangle-alert")}</div>
-            <div class="nm"><span>${esc(p.name)}</span><span class="al">${esc([p.version && "v" + p.version, p.license, p.author].filter(Boolean).join(" · ") || "未标注版本")}</span></div></div>
+            <div class="nm"><span title="${esc(p.name)}">${esc(extensionLabel(p.name))}</span><span class="al">${esc([p.version && "v" + p.version, p.license, p.author].filter(Boolean).join(" · ") || "未标注版本")}</span></div></div>
           <div class="ds">${esc(p.description || (p.ok ? "（插件没写 description）" : p.error))}</div>
           ${p.ok ? `<div class="tg">
-            ${(p.skills || []).map(s => `<i title="${esc(s.description || "")}">${ic("wrench")} ${esc(s.name)}</i>`).join("")}
-            ${(p.mcp_servers || []).map(s => `<i style="color:var(${conn.has(s.name) ? "--owb-ok" : "--owb-err"})" title="${esc(fails[s.name] || "")}">${ic(conn.has(s.name) ? "plug" : "triangle-alert")} ${esc(s.name)}（${esc(s.transport)}）</i>`).join("")}
+            ${(p.skills || []).map(s => `<i title="${esc(s.description || "")}">${ic("wrench")} ${esc(extensionLabel(s.name))}</i>`).join("")}
+            ${(p.mcp_servers || []).map(s => `<i style="color:var(${conn.has(s.name) ? "--owb-ok" : "--owb-err"})" title="${esc(fails[s.name] || "")}">${ic(conn.has(s.name) ? "plug" : "triangle-alert")} ${esc(extensionLabel(s.name))}（${esc(s.transport)}）</i>`).join("")}
             ${(p.skills || []).length || (p.mcp_servers || []).length ? "" : "<i>这个插件没带任何可用组件</i>"}
             <i>${ic("save")} ${fmtBytes(p.bytes)}</i></div>` : ""}
           ${(p.warnings || []).length ? `<div class="ds" style="font-size: 12px;color:var(--owb-warn,#b26a00)">${ic("triangle-alert")} 有零件被跳过：<br>${p.warnings.map(w => "· " + esc(w)).join("<br>")}</div>` : ""}
           ${p.homepage || p.repository ? `<div class="ds" style="font-size: 12px"><a href="${esc(p.homepage || p.repository)}" target="_blank" rel="noreferrer" style="word-break:break-all">${esc(p.homepage || p.repository)}</a></div>` : ""}
-          ${p.name === 'alibaba-international' ? `<div class="plugin-auth-status" data-plugin="${esc(p.name)}" style="margin:8px 0">
-            <button class="auth-btn unauthorized" data-plugin="${esc(p.name)}">
-              <span class="icon">🔒</span>
-              <span>授权未连接</span>
-            </button>
-          </div>` : ''}
           <div class="ops">${po ? `${p.source ? '<button class="pl-upd" title="从当初安装的地址重新拉一遍">更新</button>' : ""}<button class="pl-del">卸载</button>` : ""}</div>
         </div>`).join("")}
       ${list.length ? "" : `<div class="hub-empty">${hubState.q ? `没有找到与「${esc(hubState.q)}」匹配的插件` : (po
@@ -2371,8 +2365,8 @@ async function renderHubPlugins(box) {
       const d = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(d.error || "安装失败");
       const it = d.installed || {};
-      const parts = [`已装 ${it.name}`];
-      if ((it.skills || []).length) parts.push(`技能 ${it.skills.length} 个：${it.skills.join("、")}`);
+      const parts = [`已装 ${extensionLabel(it.name)}`];
+      if ((it.skills || []).length) parts.push(`技能 ${it.skills.length} 个：${it.skills.map(extensionLabel).join("、")}`);
       if ((it.mcp_servers || []).length) parts.push(`MCP ${it.mcp_servers.length} 个，已连上 ${(d.mcp_started || []).length} 个`);
       if ((it.warnings || []).length) parts.push(`${it.warnings.length} 个零件被跳过（见卡片）`);
       setMsg(msg, "circle-check", parts.join(" · "), "ok");
@@ -2392,15 +2386,15 @@ async function renderHubPlugins(box) {
         if (!resp.ok) throw new Error(d.error || "更新失败");
         const u = d.updated || {};
         toast(u.from_version && u.from_version !== u.version
-          ? `${u.name} 已从 v${u.from_version} 更到 v${u.version || "?"}`
-          : `${u.name} 已是最新（v${u.version || "?"}，重新拉了一遍）`, "circle-check");
+          ? `${extensionLabel(u.name)} 已从 v${u.from_version} 更到 v${u.version || "?"}`
+          : `${extensionLabel(u.name)} 已是最新（v${u.version || "?"}，重新拉了一遍）`, "circle-check");
         refreshSkillsCache(true);
         renderHubBody();
       } catch (e) { upd.disabled = false; upd.textContent = "更新"; toast(e.message, "circle-x"); }
     };
     card.querySelector(".pl-del").onclick = async () => {
       if (!(await askConfirm({
-        title: `卸载插件「${p.name}」？`,
+        title: `卸载插件「${extensionLabel(p.name)}」？`,
         hint: "它带来的技能和连接器会一起消失。插件产生的数据保留着，重装回来还在。",
         ok: "卸载", danger: true,
       }))) return;
@@ -2412,201 +2406,4 @@ async function renderHubPlugins(box) {
       renderHubBody();
     };
   });
-
-  // 初始化授权按钮事件和状态检查
-  box.querySelectorAll(".auth-btn[data-plugin]").forEach(btn => {
-    const pluginName = btn.dataset.plugin;
-    // 绑定点击事件
-    btn.onclick = () => handlePluginAuth(pluginName);
-    // 检查授权状态
-    checkPluginAuthStatus(pluginName).then(status => {
-      updateAuthButton(pluginName, status);
-    });
-  });
 }
-
-// ---- 插件授权功能 ----
-/**
- * 检查插件授权状态
- * @param {string} pluginName - 插件名称
- * @returns {Promise<{authorized: boolean, details?: any}>}
- */
-async function checkPluginAuthStatus(pluginName) {
-  try {
-    const response = await fetch(`/api/plugins/${encodeURIComponent(pluginName)}/auth/status`);
-    if (!response.ok) {
-      // 如果接口不存在或返回错误，默认未授权
-      return { authorized: false };
-    }
-    const data = await response.json();
-    return data;
-  } catch (error) {
-    console.error('检查授权状态失败:', error);
-    return { authorized: false };
-  }
-}
-
-/**
- * 更新授权按钮UI状态
- * @param {string} pluginName - 插件名称
- * @param {{authorized: boolean, details?: any}} status - 授权状态
- */
-function updateAuthButton(pluginName, status) {
-  const btn = document.querySelector(`.auth-btn[data-plugin="${pluginName}"]`);
-  if (!btn) return;
-
-  if (status.authorized) {
-    btn.className = 'auth-btn authorized';
-    btn.innerHTML = '<span class="icon">✓</span><span>已授权</span>';
-  } else {
-    btn.className = 'auth-btn unauthorized';
-    btn.innerHTML = '<span class="icon">🔒</span><span>授权未连接</span>';
-  }
-}
-
-/**
- * 处理插件授权
- * @param {string} pluginName - 插件名称
- */
-async function handlePluginAuth(pluginName) {
-  const btn = document.querySelector(`.auth-btn[data-plugin="${pluginName}"]`);
-  if (!btn) return;
-
-  // 检查当前状态
-  const status = await checkPluginAuthStatus(pluginName);
-
-  if (status.authorized) {
-    // 已授权，询问是否撤销
-    if (!(await askConfirm({
-      title: '撤销授权',
-      hint: `确定要撤销「${pluginName}」的授权吗？撤销后需要重新授权才能使用相关功能。`,
-      ok: '撤销授权',
-      danger: true,
-    }))) return;
-
-    await revokePluginAuth(pluginName);
-    return;
-  }
-
-  // 未授权，启动授权流程
-  btn.disabled = true;
-  btn.className = 'auth-btn authorizing';
-  btn.innerHTML = '<span class="spinner"></span><span>授权中...</span>';
-
-  try {
-    // 1. 获取授权 URL
-    const response = await fetch(`/api/plugins/${encodeURIComponent(pluginName)}/auth/start`, {
-      method: 'POST'
-    });
-
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || '无法启动授权流程');
-    }
-
-    const { authUrl, state } = await response.json();
-
-    // 2. 打开授权窗口
-    const width = 600;
-    const height = 700;
-    const left = (screen.width - width) / 2;
-    const top = (screen.height - height) / 2;
-
-    const authWindow = window.open(
-      authUrl,
-      'oauth-auth',
-      `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
-    );
-
-    if (!authWindow) {
-      throw new Error('无法打开授权窗口，请检查浏览器弹窗设置');
-    }
-
-    // 3. 轮询授权状态
-    const maxAttempts = 60; // 最多轮询 5 分钟
-    let attempts = 0;
-
-    const checkInterval = setInterval(async () => {
-      attempts++;
-
-      // 检查窗口是否被关闭
-      if (authWindow.closed) {
-        clearInterval(checkInterval);
-        btn.disabled = false;
-        updateAuthButton(pluginName, { authorized: false });
-        return;
-      }
-
-      // 检查授权状态
-      try {
-        const checkResponse = await fetch(
-          `/api/plugins/${encodeURIComponent(pluginName)}/auth/check?state=${encodeURIComponent(state)}`
-        );
-
-        if (checkResponse.ok) {
-          const checkData = await checkResponse.json();
-
-          if (checkData.authorized) {
-            clearInterval(checkInterval);
-            authWindow.close();
-            btn.disabled = false;
-            updateAuthButton(pluginName, { authorized: true });
-            toast('授权成功！', 'circle-check');
-            return;
-          }
-        }
-      } catch (error) {
-        console.error('检查授权状态失败:', error);
-      }
-
-      // 超时处理
-      if (attempts >= maxAttempts) {
-        clearInterval(checkInterval);
-        authWindow.close();
-        btn.disabled = false;
-        updateAuthButton(pluginName, { authorized: false });
-        toast('授权超时，请重试', 'circle-x');
-      }
-    }, 5000); // 每 5 秒检查一次
-
-  } catch (error) {
-    btn.disabled = false;
-    updateAuthButton(pluginName, { authorized: false });
-    toast('授权失败: ' + error.message, 'circle-x');
-  }
-}
-
-/**
- * 撤销插件授权
- * @param {string} pluginName - 插件名称
- */
-async function revokePluginAuth(pluginName) {
-  const btn = document.querySelector(`.auth-btn[data-plugin="${pluginName}"]`);
-  if (btn) {
-    btn.disabled = true;
-    btn.className = 'auth-btn authorizing';
-    btn.innerHTML = '<span class="spinner"></span><span>撤销中...</span>';
-  }
-
-  try {
-    const response = await fetch(`/api/plugins/${encodeURIComponent(pluginName)}/auth/revoke`, {
-      method: 'POST'
-    });
-
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || '撤销授权失败');
-    }
-
-    updateAuthButton(pluginName, { authorized: false });
-    toast('已撤销授权', 'circle-check');
-  } catch (error) {
-    toast('撤销授权失败: ' + error.message, 'circle-x');
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-    }
-  }
-}
-
-// ---- Tab 3：连接器（MCP）----

@@ -5,6 +5,7 @@ import ExpertsView from '@/views/ExpertsView'
 import ExpertGroupsView from '@/views/ExpertGroupsView'
 import PluginsView from '@/views/PluginsView'
 import TasksView from '@/views/TasksView'
+import ShopDataView from '@/views/ShopDataView'
 import RemoteView from '@/views/RemoteView'
 import SkillsView from '@/views/SkillsView'
 import AgentsView from '@/views/AgentsView'
@@ -54,6 +55,10 @@ const router = createHashRouter([
       {
         path: 'plugins',
         element: <PluginsView />
+      },
+      {
+        path: 'shop-data',
+        element: <ShopDataView />
       },
       {
         path: 'tasks',

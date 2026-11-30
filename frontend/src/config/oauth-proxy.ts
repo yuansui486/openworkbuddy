@@ -26,7 +26,7 @@ export const PUBLIC_OAUTH_PROXY = {
         signal: AbortSignal.timeout(1000)
       })
       if (response.ok) {
-        console.log('[OAuth Proxy] 使用本地 Accio Gateway')
+        console.log('[OAuth Proxy] 使用本地网关')
         return this.localGatewayURL
       }
     } catch {}

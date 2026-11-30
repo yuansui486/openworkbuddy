@@ -4,7 +4,7 @@
 import React, { useState } from 'react'
 import { Button, message } from 'antd'
 import { ApiOutlined, LoadingOutlined } from '@ant-design/icons'
-import type { Plugin } from '@/stores/usePluginsStore'
+import { ALIBABA_SELLER_PLUGIN_ID, type Plugin } from '@/stores/usePluginsStore'
 import * as alibabaOAuth from '@/services/alibaba-oauth'
 
 interface PluginAuthButtonProps {
@@ -25,7 +25,7 @@ export default function PluginAuthButton({
 
     try {
       // 根据插件类型选择不同的OAuth流程
-      if (plugin.id === 'alibaba-international' || plugin.id.includes('alibaba')) {
+      if (plugin.id !== ALIBABA_SELLER_PLUGIN_ID && plugin.id.includes('alibaba')) {
         // 阿里巴巴OAuth流程
         const code = await alibabaOAuth.startOAuth()
         const token = await alibabaOAuth.exchangeToken(code)
@@ -65,7 +65,9 @@ export default function PluginAuthButton({
  * 撤销OAuth授权
  */
 export async function revokeOAuth(pluginId: string): Promise<void> {
-  if (pluginId === 'alibaba-international' || pluginId.includes('alibaba')) {
+  if (pluginId === ALIBABA_SELLER_PLUGIN_ID) return
+
+  if (pluginId.includes('alibaba')) {
     alibabaOAuth.clearToken()
     message.success('已撤销授权')
   } else {

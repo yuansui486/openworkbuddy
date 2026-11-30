@@ -1,0 +1,34 @@
+.shop-data-react {
+  --owb-bg: var(--color-bg-container, #fff);
+  --owb-border: var(--color-border-subtle);
+  --owb-text: var(--color-text-primary);
+  --owb-text-2: var(--color-text-secondary);
+  --owb-brand-text: var(--color-primary);
+  --owb-ctl-h: 36px;
+  padding: clamp(12px, 3vw, 28px);
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+}
+
+.shop-data-react :is(.btn-plain, .btn-brand) {
+  border: 1px solid var(--owb-border);
+  border-radius: 8px;
+  background: var(--owb-bg);
+  color: var(--owb-text);
+  min-height: var(--owb-ctl-h);
+  padding-inline: 12px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.shop-data-react .btn-brand {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-text-inverse, #fff);
+}
+
+.shop-data-react :is(button, input):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}

@@ -9,7 +9,7 @@ import {
   InfoCircleOutlined,
   WarningOutlined
 } from '@ant-design/icons'
-import type { Plugin } from '@/stores/usePluginsStore'
+import { ALIBABA_SELLER_PLUGIN_ID, type Plugin } from '@/stores/usePluginsStore'
 import {
   PluginPermission,
   PERMISSION_DESCRIPTIONS,
@@ -175,7 +175,9 @@ export default function PluginInstallModal({
             )}
 
             <Alert
-              message="此插件由社区开发者提供，使用前请确认您信任该开发者"
+              message={plugin.id === ALIBABA_SELLER_PLUGIN_ID
+                ? '安装后可在插件配置中查看如何使用本机已有的阿里巴巴国际站卖家授权'
+                : '此插件由社区开发者提供，使用前请确认您信任该开发者'}
               type="info"
               icon={<InfoCircleOutlined />}
               showIcon

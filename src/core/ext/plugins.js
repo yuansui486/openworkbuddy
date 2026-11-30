@@ -323,7 +323,7 @@ function pluginMcpServers() {
     if (!p.ok) continue;
     for (const s of p.mcpServers) {
       if (s.transport === "stdio") fs.mkdirSync(s.pluginDataDir, { recursive: true }); // PLUGIN_DATA 必须在启动前就存在且可写
-      out.push({ ...s, plugin: p.name });
+      out.push({ ...s, plugin: p.name, pluginVersion: p.manifest.version });
     }
   }
   return out;

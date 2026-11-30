@@ -3,6 +3,12 @@
  * Alibaba International OAuth Test Script
  */
 
+if (require.main === module) {
+  console.error("此旧版授权测试已停用。请运行 node plugins/alibaba-intl/test.js，并参阅插件 README.md。");
+  process.exitCode = 1;
+  return;
+}
+
 const path = require('path');
 const AlibabaOAuth = require('./oauth');
 const TokenManager = require('./token-manager');
@@ -333,29 +339,6 @@ async function interactiveTest() {
   } catch (error) {
     log('red', '\n✗ 交互式测试失败: ' + error.message);
   }
-}
-
-// 主函数
-async function main() {
-  const args = process.argv.slice(2);
-  const isInteractive = args.includes('--interactive') || args.includes('-i');
-
-  if (isInteractive) {
-    await interactiveTest();
-  } else {
-    const summary = await runTests();
-
-    // 返回退出码
-    process.exit(summary.failed > 0 ? 1 : 0);
-  }
-}
-
-// 运行
-if (require.main === module) {
-  main().catch((error) => {
-    console.error('测试执行失败:', error);
-    process.exit(1);
-  });
 }
 
 module.exports = { runTests, interactiveTest };

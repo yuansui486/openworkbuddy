@@ -1112,13 +1112,16 @@ function drawAboutLicense(el) {
   const LAND = {
     settings: (arg) => openModal("settings", arg),   // 设置弹窗的某个标签页
     hub: (arg) => openHub(arg),                      // 专家 · 技能 · 连接器
-    view: (arg) => openPageView(arg),                // 主区页面（定时任务、资料库…）
+    view: async (arg) => {
+      if (arg === "shop" && !settingsCache) await refreshSettingsCache();
+      openPageView(arg);
+    },
   };
-  const go = () => {
+  const go = async () => {
     const m = /^#go=([a-z]+):([a-z-]+)$/.exec(location.hash || "");
     if (!m || !LAND[m[1]]) return;
     history.replaceState(null, "", location.pathname + location.search);
-    try { LAND[m[1]](m[2]); } catch (e) { console.warn("[deeplink]", e); }
+    try { await LAND[m[1]](m[2]); } catch (e) { console.warn("[deeplink]", e); }
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
   else go();

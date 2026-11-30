@@ -26,14 +26,16 @@ export interface Plugin {
   version?: string        // 插件版本
 }
 
+export const ALIBABA_SELLER_PLUGIN_ID = 'alibaba-international'
+
 const MARKETPLACE_PLUGINS: Plugin[] = [
   // ===== 精选 =====
   {
     id: 'accio-sourcing',
-    name: 'Accio 采购工具箱',
-    publisher: 'Accio Work',
+    name: '采购工具箱',
+    publisher: 'OpenWorkBuddy',
     iconColor: '#000000',
-    iconText: 'A',
+    iconText: '采',
     description: '您的 24/7 AI 采购（sourcing）团队，我们寻找最佳供应商、处理谈判，并管理从工厂到门口的订单。',
     category: 'featured',
     source: 'official',
@@ -44,19 +46,19 @@ const MARKETPLACE_PLUGINS: Plugin[] = [
     tags: ['采购', 'AI', '供应链']
   },
   {
-    id: 'alibaba-international',
-    name: '国际站生意助手',
-    publisher: 'Accio Work',
+    id: ALIBABA_SELLER_PLUGIN_ID,
+    name: '阿里巴巴国际站生意助手',
+    publisher: 'OpenWorkBuddy',
     iconColor: '#ff6600',
     iconText: '阿',
-    description: '阿里巴巴国际站（Alibaba.com）跨境外贸B2B卖家经营助手，为国际店铺/商家/卖家提供选品、发品、商品发布与优化...',
+    description: '阿里巴巴国际站卖家只读查询，覆盖店铺经营、竞品、目标市场、商品诊断、客户、RFQ、交易与物流。',
     category: 'featured',
     source: 'official',
-    authStatus: 'unauthorized',
+    authStatus: 'none',
     installed: true,
     featured: true,
     version: '1.0.0',
-    tags: ['阿里巴巴', '国际站', 'B2B']
+    tags: ['阿里巴巴国际站', 'B2B']
   },
   {
     id: 'okki-crm',
@@ -76,7 +78,7 @@ const MARKETPLACE_PLUGINS: Plugin[] = [
   {
     id: 'shopify',
     name: 'Shopify',
-    publisher: 'Accio Work',
+    publisher: 'OpenWorkBuddy',
     iconColor: '#96bf48',
     iconText: 'S',
     description: 'Shopify建站与运营插件：把 Agent 接入你的 Shopify 店铺，从 0 到发布上线，再到日常运营—选品寻源、目录与批量上架...',
@@ -106,7 +108,7 @@ const MARKETPLACE_PLUGINS: Plugin[] = [
   {
     id: 'cross-border-design',
     name: '跨境电商设计',
-    publisher: 'Accio Work',
+    publisher: 'OpenWorkBuddy',
     iconColor: '#52c41a',
     iconText: '设',
     description: '全流程量商品素材分析、商品图片生成、品牌策划和营销投放四大能力模块，支持输入商品链接、商品图片或国际店铺链接...',
@@ -121,7 +123,7 @@ const MARKETPLACE_PLUGINS: Plugin[] = [
   {
     id: '1688-helper',
     name: '1688采购助手',
-    publisher: 'Accio Work',
+    publisher: 'OpenWorkBuddy',
     iconColor: '#ff9800',
     iconText: '16',
     description: '连接1688批发平台，智能选品、比价、下单，帮助卖家找到性价比最高的货源。',
@@ -135,7 +137,7 @@ const MARKETPLACE_PLUGINS: Plugin[] = [
   {
     id: 'data-analyzer',
     name: '数据分析工具',
-    publisher: 'Accio Work',
+    publisher: 'OpenWorkBuddy',
     iconColor: '#9c27b0',
     iconText: '数',
     description: '强大的数据分析工具，支持销售数据、流量数据、用户行为分析，生成可视化报表。',
@@ -156,7 +158,7 @@ function loadFromStorage(): Set<string> {
       return new Set(ids)
     }
   } catch {}
-  return new Set(['alibaba-international'])
+  return new Set([ALIBABA_SELLER_PLUGIN_ID])
 }
 
 interface PluginsStore {

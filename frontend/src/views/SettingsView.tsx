@@ -122,8 +122,8 @@ export default function SettingsView() {
       {/* MCP 网关 */}
       <Card title="MCP 网关" style={{ marginBottom: 24 }}>
         <Alert
-          message="使用内置 Gateway 服务"
-          description="运行 npm run gateway 启动本地网关服务（localhost:4097），无需 Accio Desktop"
+          message="检测本地 MCP 网关"
+          description="请确认本地 MCP 网关已启动。默认端口为 4097。"
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
@@ -149,8 +149,8 @@ export default function SettingsView() {
         </div>
       </Card>
 
-      {/* 阿里巴巴账号 */}
-      <Card title={<><UserOutlined /> 阿里巴巴账号</>}>
+      {/* 阿里巴巴国际站账号 */}
+      <Card title={<><UserOutlined /> 阿里巴巴国际站账号</>}>
         {settingsStore.isAuthValid ? (
           <div className="auth-status connected">
             <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 24 }} />
@@ -173,7 +173,7 @@ export default function SettingsView() {
             <div style={{ flex: 1, marginLeft: 16 }}>
               <div style={{ fontWeight: 500, marginBottom: 4 }}>未连接</div>
               <div style={{ fontSize: 12, color: '#666' }}>
-                连接阿里巴巴账号后可使用数据查询功能
+                连接阿里巴巴国际站账号后可使用数据查询功能
               </div>
             </div>
           </div>
@@ -181,7 +181,7 @@ export default function SettingsView() {
 
         <Alert
           message="配置说明"
-          description="需要填入从阿里巴巴开放平台获取的 accessToken 和账号信息。Gateway 服务会使用这些信息调用阿里 API。"
+          description="需要填入从阿里巴巴国际站开放平台获取的 accessToken 和账号信息。Gateway 服务会使用这些信息调用阿里巴巴国际站 API。"
           type="info"
           showIcon
           style={{ marginTop: 16 }}

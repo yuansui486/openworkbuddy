@@ -122,7 +122,7 @@ export async function callEmbeddedMCP(
 export function listEmbeddedMCPTools() {
   return Object.keys(MCP_TO_ALIBABA_API).map(name => ({
     name,
-    description: `阿里巴巴 ${name} 数据查询`,
+    description: `阿里巴巴国际站 ${name} 数据查询`,
     inputSchema: {
       type: 'object',
       properties: {

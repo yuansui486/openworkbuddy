@@ -3868,6 +3868,11 @@ function modePrompt(mode) {
 
       const runOneInner = async (tc) => {
         if (stopSignal && stopSignal.aborted) return { id: tc.id, content: "（用户已停止任务，该工具未执行）", isError: true };
+        const mcp = mcpManager.resolve?.(tc.name);
+        const mcpTool = mcp && mcpManager.clients?.get(mcp.server)?.tools.find((tool) => tool.name === mcp.tool);
+        const label = typeof mcpTool?.title === "string" ? mcpTool.title : mcpTool?.annotations?.title;
+        const toolTitle = typeof label === "string" ? label : "";
+        const headline = toolTitle || toolHeadline(tc.name, tc.input);
         emit({
           type: "tool_use",
           id: tc.id,
@@ -3875,7 +3880,8 @@ function modePrompt(mode) {
           depth,
           // 加连接器的 url 里常拼着 key：没给名字时也不拿原地址兜底
           purpose: tc.name === "add_connector" ? String(tc.input.name || "") : tc.input.purpose || tc.input.expert || tc.input.name || tc.input.path || tc.input.url || "",
-          title: toolHeadline(tc.name, tc.input), // 过程区那一行「动词 + 对象」
+          title: headline,
+          ...(toolTitle ? { tool_title: toolTitle } : {}),
           input_preview: previewInput(tc),
         });
         const loopKey = tc.name + "\u0000" + JSON.stringify(tc.input || {});
@@ -3903,7 +3909,7 @@ function modePrompt(mode) {
           const sp = tr.span({
             name: `工具 ${tc.name}`,
             input: tc.input,
-            metadata: { depth, tool: tc.name, title: toolHeadline(tc.name, tc.input) },
+            metadata: { depth, tool: tc.name, title: headline, ...(toolTitle ? { tool_title: toolTitle } : {}) },
           });
           try {
             ranTool = true;
@@ -3961,6 +3967,7 @@ function modePrompt(mode) {
           name: tc.name,
           depth,
           isError: r.isError,
+          ...(toolTitle ? { tool_title: toolTitle } : {}),
           outcome: resultOutcome(tc.name, r.content, r.isError), // 过程区那一行的后半截「· 结果」
           preview: String(r.content).slice(0, 800),
           ...(r.diff ? { diff: String(r.diff).slice(0, 4000) } : {}), // 改文件那几步：过程卡上直接看动了哪几行

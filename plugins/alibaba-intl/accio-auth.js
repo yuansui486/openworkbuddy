@@ -9,8 +9,8 @@ const path = require('path');
  */
 class AccioAuth {
   constructor(config = {}) {
-    // Accio 登录端点
-    this.loginBaseUrl = config.loginBaseUrl || 'https://www.accio.com';
+    // Accio 登录端点（从Accio Desktop 0.39.3逆向分析获得）
+    this.loginBaseUrl = config.loginBaseUrl || 'https://www.accio-ai.com';
 
     // Token 存储路径
     this.tokenFile = config.tokenFile || path.join(__dirname, '.auth', 'accio-token.json');
@@ -39,9 +39,9 @@ class AccioAuth {
       const formattedPhone = this._formatPhone(phone);
 
       // 调用 Accio 发送验证码 API
-      const response = await this._request('POST', '/api/auth/send-code', {
-        phone: formattedPhone,
-        type: 'login' // login 或 register，但Accio会自动处理
+      // API端点从Accio Desktop 0.39.3逆向分析获得
+      const response = await this._request('POST', '/api/mobileBind/sendCode', {
+        mobile: formattedPhone
       });
 
       console.log('[AccioAuth] Verification code sent');
@@ -73,8 +73,9 @@ class AccioAuth {
       const formattedPhone = this._formatPhone(phone);
 
       // 调用 Accio 验证码登录 API
-      const response = await this._request('POST', '/api/auth/verify-code', {
-        phone: formattedPhone,
+      // API端点从Accio Desktop 0.39.3逆向分析获得
+      const response = await this._request('POST', '/api/mobileBind/bindForLogin', {
+        mobile: formattedPhone,
         code: code
       });
 

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "alibaba-international",
+  "version": "3.6.1",
+  "description": "查询阿里巴巴国际站卖家经营、同行商品、目标市场、客户、RFQ、交易与物流数据",
+  "author": {
+    "name": "OpenWorkBuddy"
+  }
+}

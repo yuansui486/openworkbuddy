@@ -18,7 +18,8 @@ async function renderHubMcp(box) {
   box.dataset.shown = "mcp";
   const list = data.servers
     .map((sv, i) => ({ sv, i }))
-    .filter(({ sv }) => (!hubState.mine || sv.connected) && hubMatch(hubState.q, sv.name, sv.command, sv.url, (sv.args || []).join(" ")));
+    .filter(({ sv }) => (!hubState.mine || sv.connected) && hubMatch(hubState.q, sv.name, extensionLabel(sv.name), sv.plugin, extensionLabel(sv.plugin), sv.command, sv.url, (sv.args || []).join(" "),
+      ...(sv.tools || []).flatMap((tool) => [tool.name, tool.title])));
   // 原样存回去用的形状：远程只回 name+url，本地只回 name+command+args。
   // 请求头和环境变量里都是令牌，GET 只给键名；POST 不带它们时后端沿用原来那份，别把 Key 洗没了。
   const isRemote = sv => sv.transport === "streamable-http" || (!sv.command && !!sv.url);
@@ -122,16 +123,16 @@ async function renderHubMcp(box) {
       ${po ? `<div class="ex-card add" id="mcp-open-add">${ic("plus")}添加连接器</div>` : ""}
       ${list.map(({ sv, i }) => `
         <div class="ex-card mcp-server-card" data-mi="${i}">
-          ${sv.plugin ? `<span class="flag" title="来自插件 ${esc(sv.plugin)}">来自插件 ${esc(shortName(sv.plugin))}</span>` : ""}
+          ${sv.plugin ? `<span class="flag" title="来自插件 ${esc(extensionLabel(sv.plugin))}">来自插件 ${esc(shortName(extensionLabel(sv.plugin)))}</span>` : ""}
           <div class="hd"><div class="av${sv.connected || sv.enabled === false ? "" : " bad"}">${ic(sv.connected || sv.enabled === false ? "plug" : "triangle-alert")}</div>
-            <div class="nm"><span>${esc(sv.name)}</span><span class="al ${sv.enabled === false ? "" : sv.connected ? "ok" : "bad"}">${sv.enabled === false ? "已关闭" : sv.connected ? `已连接 · ${(sv.tools || []).length} 个工具` : sv.auth_bad ? "授权已失效" : "连接失败"}</span></div></div>
+            <div class="nm"><span title="${esc(sv.name)}">${esc(extensionLabel(sv.name))}</span><span class="al ${sv.enabled === false ? "" : sv.connected ? "ok" : "bad"}">${sv.enabled === false ? "已关闭" : sv.connected ? `已连接 · ${(sv.tools || []).length} 个工具` : sv.auth_bad ? "授权已失效" : "连接失败"}</span></div></div>
           <div class="ds mcp-server-command" title="${esc(isRemote(sv) ? sv.url : [sv.command, ...(sv.args || [])].join(" "))}">${isRemote(sv)
             ? `<b style="font-family:inherit;opacity:.6">远程 ·</b> ` + esc(sv.url) + ((sv.header_keys || []).length ? ` <span style="opacity:.7">（带 ${sv.header_keys.length} 个请求头：${esc(sv.header_keys.join("、"))}）</span>` : "")
             : `<b style="font-family:inherit;opacity:.6">本地 ·</b> ` + esc(sv.command) + " " + esc((sv.args || []).join(" ")) + (sv.args_hidden ? `<span style="opacity:.7">（${sv.args_hidden} 个启动参数只有平台管理员看得到）</span>` : "") + ((sv.env_keys || []).length ? ` <span style="opacity:.7">（带 ${sv.env_keys.length} 个环境变量：${esc(sv.env_keys.join("、"))}）</span>` : "")}</div>
           ${sv.enabled === false ? '<div class="hub-desc">已关闭，需要时可重新打开。</div>' : sv.connected
-            ? `<div class="tg">${(sv.tools || []).slice(0, 8).map(t => `<i title="${esc(t.description || "")}">${esc(t.name)}</i>`).join("") + ((sv.tools || []).length > 8 ? `<i>…共 ${sv.tools.length} 个</i>` : "")}</div>`
+            ? `<div class="tg">${(sv.tools || []).slice(0, 8).map(t => `<i title="${esc(t.description || "")}">${esc(t.title || t.name)}</i>`).join("") + ((sv.tools || []).length > 8 ? `<i>…共 ${sv.tools.length} 个</i>` : "")}</div>`
             : mcpErrBlock(sv.error)}
-          <div class="ops">${!po ? "" : `<label class="mcp-switch"><input type="checkbox" class="mcp-toggle" aria-label="${esc(sv.name)}"${sv.enabled !== false ? " checked" : ""}>启用</label>
+          <div class="ops">${!po ? "" : `<label class="mcp-switch"><input type="checkbox" class="mcp-toggle" aria-label="${esc(extensionLabel(sv.name))}"${sv.enabled !== false ? " checked" : ""}>启用</label>
             <button type="button" class="mcp-reconnect"${sv.enabled === false ? " disabled" : ""}>重新连接</button>
             <button type="button" class="mcp-policy">工具权限</button>
             ${sv.oauth && sv.oauth.available && (sv.auth_bad || sv.oauth.authorized || !sv.connected) ? `<button type="button" class="mcp-oauth">${sv.oauth.authorized ? "重新授权 OAuth" : "OAuth 授权"}</button>` : ""}
@@ -236,7 +237,7 @@ async function renderHubMcp(box) {
     }
     const del = card.querySelector(".mcp-del");
     if (del) del.onclick = async () => {
-      if (!(await askConfirm({ title: `删掉连接器「${sv.name}」？`, hint: "模型手上就没有它带来的那些工具了。", ok: "删掉", danger: true }))) return;
+      if (!(await askConfirm({ title: `删掉连接器「${extensionLabel(sv.name)}」？`, hint: "模型手上就没有它带来的那些工具了。", ok: "删掉", danger: true }))) return;
       save(data.servers.filter(x => !x.plugin && x.name !== sv.name).map(keep));
     };
   });
@@ -393,7 +394,7 @@ function mcpActionDialog(title, content, submit, label) {
 
 function mcpEditCredentials(server, refresh) {
   const fields = [["env", server.env_keys || []], ["headers", server.header_keys || []]];
-  mcpActionDialog("修改凭据 · " + server.name, `<p>留空保持原值，已保存的凭据不会回传到页面。</p>${fields.map(([kind, keys]) => keys.map((key) => `<label class="mcp-key-field"><span>${esc(key)}</span><input type="password" autocomplete="new-password" data-kind="${kind}" data-key="${esc(key)}" placeholder="留空保持原值"></label>`).join("")).join("")}`, async (dialog) => {
+  mcpActionDialog("修改凭据 · " + extensionLabel(server.name), `<p>留空保持原值，已保存的凭据不会回传到页面。</p>${fields.map(([kind, keys]) => keys.map((key) => `<label class="mcp-key-field"><span>${esc(key)}</span><input type="password" autocomplete="new-password" data-kind="${kind}" data-key="${esc(key)}" placeholder="留空保持原值"></label>`).join("")).join("")}`, async (dialog) => {
     const env_patch = {}, headers_patch = {};
     dialog.querySelectorAll("input[data-key]").forEach((f) => { if (f.value) (f.dataset.kind === "env" ? env_patch : headers_patch)[f.dataset.key] = f.value; });
     if (!Object.keys(env_patch).length && !Object.keys(headers_patch).length) return true;
@@ -408,7 +409,8 @@ function mcpToolPolicy(server, refresh) {
   const policy = server.policy || { tools: {} };
   const choices = (value, inherit) => [["", inherit || "跟随安全档位"], ["allow", "直接用"], ["ask", "先问我"], ["deny", "不让用"]].map(([key, label]) => `<option value="${key}"${value === key ? " selected" : ""}>${esc(label)}</option>`).join("");
   const names = [...new Set([...(server.tools || []).map((t) => t.name), ...Object.keys(policy.tools || {})])];
-  mcpActionDialog("工具权限 · " + server.name, `<p>先问我会在执行前请求批准；不让用的工具不会交给模型。</p><label class="mcp-key-field"><span>默认权限</span><select data-default>${choices(policy.default || "")}</select></label>${names.map((name) => `<label class="mcp-key-field"><span title="${esc((server.tools || []).find((t) => t.name === name)?.description || "")}">${esc(name)}</span><select data-tool="${esc(name)}">${choices((policy.tools || {})[name] || "", "继承默认权限")}</select></label>`).join("")}`, async (dialog) => {
+  const byName = new Map((server.tools || []).map((tool) => [tool.name, tool]));
+  mcpActionDialog("工具权限 · " + extensionLabel(server.name), `<p>先问我会在执行前请求批准；不让用的工具不会交给模型。</p><label class="mcp-key-field"><span>默认权限</span><select data-default>${choices(policy.default || "")}</select></label>${names.map((name) => `<label class="mcp-key-field"><span title="${esc(byName.get(name)?.description || "")}">${esc(byName.get(name)?.title || name)}</span><select data-tool="${esc(name)}">${choices((policy.tools || {})[name] || "", "继承默认权限")}</select></label>`).join("")}`, async (dialog) => {
     const tools = Object.fromEntries([...dialog.querySelectorAll("[data-tool]")].map((s) => [s.dataset.tool, s.value]));
     const data = await mcpPost("/api/mcp/policy", { server: server.name, default: dialog.querySelector("[data-default]").value, tools });
     if (!data.ok) throw new Error(data.error || "保存失败");
@@ -2945,7 +2947,7 @@ function traceStepHtml(item, children, depth, ctx) {
   const bare = String(item.name || "").replace(/^工具\s*/, "");
   // 「外部引擎 本机 Claude Code」太长，这一行放不下会被截成省略号。前半截归到类型标签上
   const engine = /^外部引擎\s*/.test(bare);
-  const name = gen ? (model || "模型调用") : ((item.metadata && item.metadata.tool) || bare.replace(/^外部引擎\s*/, "") || "工具");
+  const name = gen ? (model || "模型调用") : (item.metadata?.tool_title || item.metadata?.tool || bare.replace(/^外部引擎\s*/, "") || "工具");
   const kind = gen ? ["is-model", "模型"] : engine ? ["is-agent", "外部引擎"] : /^专家/.test(bare) ? ["is-agent", "子任务"] : ["is-tool", "工具"];
   const target = traceTargetText(item);
   const pct = ctx.max > 0 ? Math.max(2, Math.round((dur / ctx.max) * 100)) : 0;
@@ -2975,7 +2977,7 @@ function renderTraceDetail(box, trace) {
   const models = traceModels(trace), usage = traceUsage(trace), stats = traceObsStats(trace);
   const max = Math.max(0, ...(trace.observations || []).map(traceObsDuration));
   const ctx = { n: 0, max };
-  const slow = stats.slowest ? `${(stats.slowest.metadata && stats.slowest.metadata.tool) || stats.slowest.name || stats.slowest.kind}` : "-";
+  const slow = stats.slowest ? `${stats.slowest.metadata?.tool_title || stats.slowest.metadata?.tool || stats.slowest.name || stats.slowest.kind}` : "-";
   const [statusCls, statusText] = TRACE_STATUS[trace.status] || TRACE_STATUS.completed;
   const cell = (b, t, title) => `<div${title ? ` title="${esc(title)}"` : ""}><b>${b}</b><span>${esc(t)}</span></div>`;
   box.innerHTML = `<div class="tp-detail">
@@ -3035,7 +3037,7 @@ function traceForTurn(list, at, nextAt) {
 /** 搜索匹配到任务名、工具名，也匹配路径——「我上次写的那个报告在哪一趟任务里」靠这个找 */
 function traceHit(t, q) {
   if (!q) return true;
-  const hay = [t.name, t.id, ...(t.observations || []).flatMap((o) => [o.name, o.model, (o.metadata && o.metadata.tool) || "", traceTarget(o)])].join("\n").toLowerCase();
+  const hay = [t.name, t.id, ...(t.observations || []).flatMap((o) => [o.name, o.model, o.metadata?.tool || "", o.metadata?.tool_title || "", traceTarget(o)])].join("\n").toLowerCase();
   return hay.includes(q.toLowerCase());
 }
 async function renderTracePage() {
@@ -3157,7 +3159,7 @@ function traceRowHtml(t) {
   const name = t.name || "（没留下名字）";
   // 工具列名字而不是个数：「3 工具」谁都一样，「web_search · write_file」一眼认得出是哪趟
   const toolNames = [...new Set(st.tools
-    .map((o) => (o.metadata && o.metadata.tool) || String(o.name || "").replace(/^工具\s*/, ""))
+    .map((o) => o.metadata?.tool_title || o.metadata?.tool || String(o.name || "").replace(/^工具\s*/, ""))
     .filter((x) => x && !/^外部引擎/.test(x)))];
   const tools = toolNames.length
     ? toolNames.slice(0, 3).join(" · ") + (toolNames.length > 3 ? ` +${toolNames.length - 3}` : "")

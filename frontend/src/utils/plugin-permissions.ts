@@ -37,7 +37,7 @@ export const PERMISSION_DESCRIPTIONS: Record<PluginPermission, string> = {
   [PluginPermission.READ_FILES]: '读取本地文件',
   [PluginPermission.WRITE_FILES]: '写入本地文件',
   [PluginPermission.NETWORK_ACCESS]: '访问网络',
-  [PluginPermission.ALIBABA_API]: '调用阿里巴巴API',
+  [PluginPermission.ALIBABA_API]: '调用阿里巴巴国际站 API',
   [PluginPermission.USER_DATA]: '访问用户数据',
   [PluginPermission.NOTIFICATIONS]: '发送通知',
   [PluginPermission.CLIPBOARD]: '访问剪贴板',

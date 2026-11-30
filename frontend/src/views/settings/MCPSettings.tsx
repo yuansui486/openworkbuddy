@@ -112,8 +112,8 @@ export default function MCPSettings() {
       {/* MCP 网关 */}
       <Card title="MCP 网关" style={{ marginBottom: 16 }}>
         <Alert
-          message="使用内置 Gateway 服务"
-          description="运行 npm run gateway 启动本地网关服务（localhost:4097），无需 Accio Desktop"
+          message="检测本地 MCP 网关"
+          description="请确认本地 MCP 网关已启动。默认端口为 4097。"
           type="info"
           showIcon
           style={{ marginBottom: 16 }}

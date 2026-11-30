@@ -134,7 +134,7 @@ async function proxyRequest(
 ): Promise<unknown> {
   const token = getGatewayToken()
   if (!token) {
-    throw new Error('MCP 网关未认证: 缺少 ACCIO_GATEWAY_TOKEN。请先登录 Accio Desktop 或在设置中填入网关 Token。')
+    throw new Error('MCP 网关未认证，请先配置本地网关的访问凭证。')
   }
 
   const accessToken = getAccessToken()
@@ -246,7 +246,7 @@ export async function callMcpTool(
   }
 
   // 回退到原有的网关模式（需要 Accio Desktop）
-  console.log('[MCP] 使用网关模式（需要 Accio Desktop）')
+  console.log('[MCP] 使用本地网关模式')
   const result = await proxyRequest('tools/call', { name, arguments: args }, trace)
   return result as McpToolResult
 }

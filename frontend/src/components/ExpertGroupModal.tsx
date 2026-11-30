@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react'
 import { Modal, Input, Button, Checkbox, Empty, message } from 'antd'
-import { TeamOutlined, CheckCircleFilled } from '@ant-design/icons'
+import { TeamOutlined } from '@ant-design/icons'
 import { useExpertsStore, type Expert } from '@/stores/useExpertsStore'
 import './ExpertGroupModal.css'
 
@@ -138,9 +138,6 @@ export default function ExpertGroupModal({ open, onClose, onCreate }: ExpertGrou
                       <div className="expert-selection-info">
                         <div className="expert-selection-name">
                           {expert.name}
-                          {expert.verified && (
-                            <CheckCircleFilled className="verified-icon" />
-                          )}
                         </div>
                         <div className="expert-selection-specialty">
                           {expert.specialty}

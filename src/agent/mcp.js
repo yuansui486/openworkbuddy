@@ -68,6 +68,8 @@ function cfgFingerprint(cfg = {}) {
     headers: sorted(cfg.headers),
     plugin: cfg.plugin || "",
   };
+  // 插件升级可能改变工具清单，启动命令和参数却保持一样。
+  if (cfg.plugin && cfg.pluginVersion) pick.pluginVersion = cfg.pluginVersion;
   // 只在形状不对时才多这几个键：形状对的指纹跟以前一字不差，缓存里记的工具表不白丢
   const odd = {};
   if (cfg.args != null && !Array.isArray(cfg.args)) odd.args = raw(cfg.args);

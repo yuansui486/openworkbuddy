@@ -258,6 +258,7 @@ const TABLE = Object.freeze({
   "routes/prompt-tpls": "src/server/routes/prompt-tpls.js",
   "routes/session-import": "src/server/routes/session-import.js",
   "routes/session-shares": "src/server/routes/session-shares.js",
+  "routes/shop-data": "src/server/routes/shop-data.js",
 });
 
 const has = (name) => Object.prototype.hasOwnProperty.call(TABLE, name);

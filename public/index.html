@@ -13,8 +13,6 @@
 <link rel="icon" href="/favicon.png">
 <link rel="stylesheet" href="/css/ui.css">
 <link rel="stylesheet" href="/css/tripcard.css">
-<link rel="stylesheet" href="/css/plugin-auth.css">
-<link rel="stylesheet" href="/css/plugin-auth.css">
 <style>
   :root {
     /* --owb-* 一律指向 ui.css 里的 shadcn 令牌。老名字留着是为了不动那八百行既有样式，
@@ -3044,6 +3042,7 @@
     accent-color: var(--owb-brand-text); cursor: pointer; }
 </style>
 <link rel="stylesheet" href="/css/mobile.css">
+<link rel="stylesheet" href="/css/shop-data.css">
 </head>
 <body>
 <!-- lucide 图标 sprite（ISC，https://lucide.dev）——内联进来是为了离线可用、且能跟着 currentColor 变色 -->
@@ -3259,6 +3258,7 @@
     <div id="proj-list"></div>
     <div class="item" id="ab-head" title="助理模式：IM 远程指挥 + 直接对话"><span class="ic" id="ab-ic"><svg class="i" aria-hidden="true"><use href="#i-bot"></use></svg></span><span class="tx"><span id="ab-name">助理模式</span><span class="sub" id="ab-sub">IM 远程指挥</span></span></div>
     <div class="item" data-view="hub" title="专家 · 技能 · 连接器"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-blocks"></use></svg></span><span class="tx">专家 · 技能 · 连接器</span></div>
+    <button type="button" class="item shop-data-nav" data-view="shop" style="display:none"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-chart-column"></use></svg></span><span class="tx">店铺数据<span class="sub">经营指标 · 数据采集</span></span></button>
     <div class="item" data-view="autom"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-clock"></use></svg></span><span class="tx">自动化<span class="sub">定时 · 运行记录</span></span></div>
     <div class="item" data-view="canvas" title="无限画布：把一件事拆成节点摆在一张图上，边连边跑"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-map"></use></svg></span><span class="tx">无限画布<span class="sub">把任务摊成一张图</span></span></div>
     <div class="item" data-view="lib"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-lightbulb"></use></svg></span><span class="tx">资料库<span class="sub">资料 · 产出 · 搜索</span></span></div>
@@ -3442,6 +3442,7 @@
 <script src="js/app-01-attention.js"></script>
 <script src="js/app-02.js"></script>
 <script src="js/app-03.js"></script>
+<script src="js/app-19-shop-data.js"></script>
 <script src="js/app-04.js"></script>
 <script src="js/app-05.js"></script>
 <script src="js/app-05-blanks.js"></script>

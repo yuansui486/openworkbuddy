@@ -48,6 +48,8 @@ const { createGeoRouter } = require("./src/server/routes/geo"); // 行程卡：�
 const { createChromeRouter } = require("./src/server/routes/chrome"); // 设置 → 浏览器：配对码、连没连上、扩展文件夹
 const { createShareStore } = require("./src/domains/account/session-shares");
 const { createSessionSharesRouter } = require("./src/server/routes/session-shares");
+const { createShopDataRouter, createSellerCollector } = require("./src/server/routes/shop-data");
+const { createShopDataService } = require("./src/domains/shop-data");
 const pluginAuthRoutes = require("./src/server/routes/plugin-auth"); // 插件 OAuth 授权管理
 const geoPlaces = require("./src/domains/geo/places"); // 行程卡查地点：设置页要它折算高德上限、存设置时解除当天停用
 const { createComposeJobs } = require("./src/domains/media/compose-jobs"); // 一键合成的任务队列：把镜头真的拼成成片
@@ -3884,6 +3886,18 @@ function mcpRev(s) {
 const MCP_AUTH_BAD = /（401）|（403）|Key／令牌/;
 /** 模型这会儿手上的连接器工具有几个：设了不让用的不算（agent.js 摆工具表时也摘掉了） */
 const mcpOffered = () => mcpManager.toolDefs((s, t) => mcpPolicy.offered(config.mcp_tool_policy, s, t)).length;
+let shopDataService;
+function shopData() {
+  return shopDataService ??= createShopDataService({
+    dir: ACCOUNT_DIR,
+    collect: createSellerCollector({
+      getManager: () => mcpManager,
+      waitReady: () => mcpQueue,
+      readPolicy: () => config.mcp_tool_policy,
+    }),
+  });
+}
+app.use(createShopDataRouter({ getService: shopData, isPlatformOwner }));
 /** 从本机别的应用导连接器：只在服务跑在自己电脑上（只绑回环地址、只有一个账号）、由平台管理员来做 */
 const mcpImportAvailable = (req) => admin.servesLoopback() && !admin.multiUser() && isPlatformOwner(req);
 /** 连接器的名字在不在（自配的 + 插件带的）。插件坏了不该让连接器页上的按钮点不动 */
@@ -3922,7 +3936,7 @@ app.get("/api/mcp", (req, res) => {
       auth_bad: failure ? MCP_AUTH_BAD.test(failure.error || "") : false,
       connected: !!client,
       oauth: s.url ? mcpOAuth.status(s) : { available: false, authorized: false },
-      tools: client ? client.tools.map((t) => ({ name: t.name, description: (t.description || "").slice(0, 200) })) : [],
+      tools: client ? client.tools.map((t) => ({ name: t.name, title: mcpToolTitle(t), description: (t.description || "").slice(0, 200) })) : [],
       // 每个工具设的权限（直接用 / 先问我 / 不让用，空 = 跟着安全档位走）：页上照着画，改只有平台管理员能改
       policy: mcpPolicy.viewOf(config.mcp_tool_policy, s.name),
     };
@@ -4148,20 +4162,26 @@ app.post("/api/mcp/import", async (req, res) => {
  * 所以这里不另抄一份清单，直接调 runtime.toolList()——摆出来的就是模型看见的那一份，
  * 不会漂。抄一份的下场在 modes 那儿已经演过一遍了（三份手抄，goal 只抄进两份）。
  */
+function mcpToolTitle(tool) {
+  return typeof tool?.title === "string" ? tool.title : typeof tool?.annotations?.title === "string" ? tool.annotations.title : "";
+}
+
 app.get("/api/tools", (req, res) => {
   if (!runtime) return res.json({ tools: [], groups: [], total: 0 });
   const mode = String(req.query.mode || "craft");
   let defs = [];
   try { defs = runtime.toolList(0, mode) || []; } catch (e) { return res.status(500).json({ error: e.message }); }
   const tools = defs.map((t) => {
-    const m = String(t.name).match(/^mcp__([^_]+(?:_[^_]+)*?)__(.+)$/);
+    const m = mcpManager.resolve(t.name);
+    const tool = m && mcpManager.clients.get(m.server)?.tools.find((tool) => tool.name === m.tool);
     return {
       name: t.name,
       // 连接器工具的描述前面带着 `[MCP:服务器] `，那是给模型认来源的，界面上有分组标题了，重复一遍是噪音
       description: String(t.description || "").replace(/^\[MCP:[^\]]+\]\s*/, "").split("\n")[0].slice(0, 160),
       source: m ? "mcp" : "builtin",
-      server: m ? m[1] : "",
-      short: m ? m[2] : "",
+      server: m ? m.server : "",
+      short: m ? m.tool : "",
+      title: mcpToolTitle(tool),
     };
   });
   const groups = [{ key: "builtin", label: "内置工具", count: tools.filter((t) => t.source === "builtin").length }];
@@ -10755,6 +10775,8 @@ async function main() {
   const got = await listenWithFallback(app, host, port);
   if (!got) return; // 不由这个进程提供服务了，为什么在 listenWithFallback 里已经交代过
   const { server, bound } = got;
+  shopData().start();
+  server.once("close", () => shopData().stop());
   // 这个口上挂着全部接口和中转站：AI 的联网工具能打到它，就能绕过模型白名单和企业限额，加白也不放
   netGuard.registerOwnPort(bound, "主服务");
   // 用户自己的 Chrome 扩展从这个口连进来（/browser-link/ws，只认 chrome-extension:// 来的、带令牌的）

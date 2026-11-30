@@ -48,6 +48,15 @@ const TOOL_ICON = { read_file: "file-text", read_document: "book-open-text", wri
 const toolBase = (n) => String(n || "").replace(/^(?:mcp__openworkbuddy__|openworkbuddy\.)(?=.)/, "");
 const toolIcon = (n) => TOOL_ICON[toolBase(n)] || "settings";
 const shortTool = (n) => TOOL_SHORT[toolBase(n)] || toolBase(n).replace(/^mcp[_:]/, "").replace(/_/g, " ").slice(0, 12);
+const extensionLabels = new Map([
+  ["alibaba-international", "阿里巴巴国际站卖家助手"],
+  ["alibaba-international__seller", "阿里巴巴国际站卖家数据"],
+  ["alibaba-market-review", "阿里巴巴国际站 · 市场选择与经营复盘"],
+  ["alibaba-peer-benchmark", "阿里巴巴国际站 · 同行与竞品对标"],
+  ["alibaba-seller-operations", "阿里巴巴国际站 · 店铺经营待办与诊断"],
+  ["trade-sku-review", "SKU 毛利与补货分析"],
+]);
+const extensionLabel = (name) => extensionLabels.get(name) || name;
 /** 过程区里那种「说一句」的提示行：一个图标 + 一句话。话是拼出来的，只走 textContent，不进 innerHTML */
 /**
  * 上下文余量条。
@@ -1444,7 +1453,7 @@ function createTurnUI(userText, turnMode, forSid, shown, into) {
   // 轨迹条：每个工具在折叠条上挂一枚小徽章，连续同名合并成 ×N，跑着的亮蓝、栽了的标红。
   // 不用展开过程区就看得见这一轮走了哪几步、哪步出了事；点徽章直达那张卡
   const TRAIL_MAX = 12;
-  const trailAdd = (card, name) => {
+  const trailAdd = (card, name, label) => {
     const tr = procWrap && procWrap.querySelector(".trail");
     if (!tr) return;
     const last = tr.lastElementChild;
@@ -1470,7 +1479,7 @@ function createTurnUI(userText, turnMode, forSid, shown, into) {
     chip.dataset.name = name;
     chip._n = 1;
     chip._cards = [card];
-    chip.innerHTML = `${ic(toolIcon(name))}${esc(shortTool(name))}<b></b>`;
+    chip.innerHTML = `${ic(toolIcon(name))}${esc(label || shortTool(name))}<b></b>`;
     chip.title = name;
     chip.onclick = (e) => { // 点徽章：展开过程区并跳到最近那张卡（不触发折叠条自己的开合）
       e.stopPropagation();
@@ -1829,7 +1838,7 @@ function createTurnUI(userText, turnMode, forSid, shown, into) {
       card._at = ev.at || Date.now();
       card._stamped = !!ev.at; // 服务端存盘时盖的戳；没有就说明这是直播（或没记过时间的老会话）
       card._label = line; // 收尾算「最慢的几步」时拿它当名字，比 read_file 这种工具名好认
-      trailAdd(card, ev.name);
+      trailAdd(card, ev.name, ev.tool_title);
       // 未完成卡片入栈；专家的内层工具卡与协调者的委派卡按 depth 区分，防止张冠李戴
       card._depth = ev.depth || 0;
       card._tid = ev.id || "";
@@ -2491,7 +2500,7 @@ function liveActivity(ev, narr) {
       // 成功不改：那一步「在干什么」的话立着更有用。栽了必须说——
       // 过程区收着的时候，失败原本是完全隐形的，用户只会看到最后突然没了下文
       return ev.isError
-        ? say("triangle-alert", cut(shortTool(ev.name) + " 没成：" + (ev.outcome || ev.preview || "出错了")))
+        ? say("triangle-alert", cut((ev.tool_title || shortTool(ev.name)) + " 没成：" + (ev.outcome || ev.preview || "出错了")))
         : keep;
     // 渲染十分钟，这行一直挂着「渲染 a.html」跟卡死了看不出区别；跟卡上那格说同一句话。
     // 卡已经收尾（id 对不上）的那条由 handleEvent 挡掉，这里只管说什么
@@ -2576,7 +2585,7 @@ function renderComposerTags() {
   let h = sceneTag ? `<span class="scene-tag">${esc(sceneTag)} <b data-clr="scene" title="去掉这个任务类型">${ic("x", "i-sm")}</b></span>` : "";
   if (useTag) {
     const [icon, label] = USE_TAG_META[useTag.kind] || USE_TAG_META.expert;
-    h += `<span class="use-tag" data-kind="${esc(useTag.kind)}">${ic(icon, "i-sm")}<i>${esc(label)}</i>${esc(useTag.name)} <b data-clr="use" title="这次不用它">${ic("x", "i-sm")}</b></span>`;
+    h += `<span class="use-tag" data-kind="${esc(useTag.kind)}">${ic(icon, "i-sm")}<i>${esc(label)}</i>${esc(useTag.kind === "skill" ? extensionLabel(useTag.name) : useTag.name)} <b data-clr="use" title="这次不用它">${ic("x", "i-sm")}</b></span>`;
   }
   box.innerHTML = h;
   box.querySelectorAll("[data-clr]").forEach((b) => { b.onclick = () => (b.dataset.clr === "scene" ? setSceneTag(null) : setUseTag(null)); });
@@ -7018,7 +7027,7 @@ async function refreshSettingsCache() {
  * 用 style.display 而不是 hidden：.side-nav .item 自带 display，hidden 压不住——
  * 跟「项目」那一栏踩的是同一个坑。
  */
-const PLATFORM_ONLY_VIEWS = ["autom", "eval", "trace"];
+const PLATFORM_ONLY_VIEWS = ["autom", "eval", "trace", "shop"];
 function syncNavByRole() {
   const po = amPlatformOwner();
   for (const v of PLATFORM_ONLY_VIEWS) {

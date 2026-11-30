@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Modal, Tabs, Switch, Button, Input, Tag, Space, Upload, message, Popconfirm } from 'antd'
-import { CheckCircleFilled, SearchOutlined, UploadOutlined, DeleteOutlined, SettingOutlined } from '@ant-design/icons'
+import { SearchOutlined, UploadOutlined, DeleteOutlined, SettingOutlined } from '@ant-design/icons'
 import type { UploadFile } from 'antd'
 import { usePluginsStore } from '@/stores/usePluginsStore'
 import { useSkillsStore } from '@/stores/useSkillsStore'
@@ -182,12 +182,6 @@ export default function ExpertDetailModal({
                   </div>
                   <div className="expert-identity-info">
                     <h2 className="expert-identity-name">{expert.name}</h2>
-                    {expert.verified && (
-                      <div className="expert-identity-badge">
-                        <CheckCircleFilled style={{ color: '#1ead6f' }} />
-                        <span>Accio 认证</span>
-                      </div>
-                    )}
                   </div>
                 </div>
 

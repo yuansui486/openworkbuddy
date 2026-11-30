@@ -1470,12 +1470,14 @@ const PAGE_VIEWS = {
   prompts: { icon: "book-open-text", title: "参考模板库", wide: true, render: () => renderPromptPage() },
   proj: { icon: "folder", title: "项目", wide: true, render: () => renderProjPage() },
   canvas: { icon: "map", title: "无限画布", wide: true, render: () => renderCanvasLazy() },
+  shop: { icon: "chart-column", title: "店铺数据", wide: true, render: () => renderShopDataPage() },
   autom: { icon: "clock", title: "自动化", wide: true, render: () => renderAutomPage() },
   lib: { icon: "book", title: "资料库", wide: true, render: () => renderLibPage() },
   eval: { icon: "flask-conical", title: "评测", wide: true, render: () => renderEvalPage() },
   trace: { icon: "activity", title: "执行追踪", wide: true, render: () => renderTracePage() },
 };
 function openPageView(kind) {
+  if (kind === "shop" && !amPlatformOwner()) return;
   closeSidebar();
   closeChatSearch(false);
   const searchButton = document.getElementById("search-conversation");
@@ -1513,6 +1515,7 @@ function openPageView(kind) {
   document.querySelectorAll(".side-nav .item").forEach(el => el.classList.toggle("active", el.dataset.view === kind || (kind === "assist" && el.id === "ab-head")));
   chatCol.classList.toggle("wide-page", !!v.wide);
   chatCol.innerHTML = '<div class="assist-page" id="assist-page"></div>';
+  if (kind === "shop") chatScroll.scrollTop = 0;
   v.render();
 }
 function openAssistView() {
@@ -1791,7 +1794,7 @@ async function openProjEditor(proj, tpl) {
       <span class="pk-tip">按住 Shift 点两个，中间一段全选上</span>
     </div>` : ""}
     <div class="picks" data-key="${key}">${items.length
-      ? items.map(n => `<span class="pk ${sel[key].has(n) ? "on" : ""}" data-v="${esc(n)}">${esc(n)}</span>`).join("")
+      ? items.map(n => `<span class="pk ${sel[key].has(n) ? "on" : ""}" data-v="${esc(n)}">${esc(key === "experts" ? n : extensionLabel(n))}</span>`).join("")
       : '<span style="font-size: 13px;color:var(--owb-text-3)">还没有可挂载的条目</span>'}</div>`;
   mBody.innerHTML = `<div class="proj-form">
     <label>项目名称 <span class="cnt"><span id="pj-cnt">0</span>/15</span></label>

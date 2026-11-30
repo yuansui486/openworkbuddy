@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react'
-import { Card, Tabs, Tag, Button, Badge, Select, message } from 'antd'
-import { UserOutlined, MessageOutlined, CheckCircleFilled, TeamOutlined, RobotOutlined } from '@ant-design/icons'
+import { Card, Tabs, Tag, Button, Select, message } from 'antd'
+import { UserOutlined, MessageOutlined, TeamOutlined, RobotOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useExpertsStore } from '@/stores/useExpertsStore'
 import { useSkillsStore } from '@/stores/useSkillsStore'
@@ -214,13 +214,6 @@ export default function ExpertsView() {
 
                 {/* 名称 */}
                 <h3 className="expert-name">{expert.name}</h3>
-
-                {/* Accio 徽章 */}
-                {expert.verified && (
-                  <Badge className="expert-badge">
-                    <CheckCircleFilled /> Accio
-                  </Badge>
-                )}
 
                 {/* 描述 - 2行截断 */}
                 <p className="expert-description">{expert.description}</p>

@@ -101,6 +101,7 @@ const SUITES = [
   ["layers", "层级守护：每条 require / Worker / preload / spawn 路径都解析得到、每个文件有层、白名单只减不增、层级违规一条就挂（按真实路径）"],
   ["icons", "图标系统：sprite 完整性、词典同步、圆角阶梯、滚动条留位"],
   ["lanes", "任务泳道调度"],
+  ["shop-data-store", "店铺数据持久化、定时采集与跨店隔离"],
   ["md-tty", "终端里的 Markdown 渲染"],
   ["doctor", "openworkbuddy doctor 体检"],
   ["cli-args", "CLI 参数表"],

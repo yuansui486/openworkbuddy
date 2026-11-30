@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Outlet, Link, useLocation } from 'react-router-dom'
 import { Layout, Menu, Avatar, Dropdown, Badge, Tabs, Tooltip, Modal, Input, Button, message } from 'antd'
 import {
@@ -6,6 +6,8 @@ import {
   TeamOutlined,
   AppstoreOutlined,
   ClockCircleOutlined,
+  BarChartOutlined,
+  MenuOutlined,
   RobotOutlined,
   MobileOutlined,
   SettingOutlined,
@@ -19,6 +21,7 @@ import {
   UsergroupAddOutlined
 } from '@ant-design/icons'
 import type { MenuProps } from 'antd'
+import type { ShopDataAccess } from '@/views/ShopDataView'
 import './MainLayout.css'
 
 const { Sider, Content } = Layout
@@ -29,6 +32,21 @@ export default function MainLayout() {
   const [expertTabKey, setExpertTabKey] = useState<'expert' | 'group'>('expert')
   const [shareModalOpen, setShareModalOpen] = useState(false)
   const [shareContent, setShareContent] = useState('')
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [shopDataAccess, setShopDataAccess] = useState<ShopDataAccess>('loading')
+
+  useEffect(() => {
+    const request = new AbortController()
+    fetch('/api/settings', { signal: request.signal }).then(async response => {
+      if (response.status === 401 || response.status === 403) return 'denied'
+      if (!response.ok) return 'unavailable'
+      const settings = await response.json()
+      return settings?.platform_owner === true ? 'owner' : 'denied'
+    }).then(setShopDataAccess).catch(() => {
+      if (!request.signal.aborted) setShopDataAccess('unavailable')
+    })
+    return () => request.abort()
+  }, [])
 
   const menuItems: MenuProps['items'] = [
     {
@@ -51,6 +69,11 @@ export default function MainLayout() {
       icon: <AppstoreOutlined />,
       label: <Link to="/plugins">插件</Link>
     },
+    ...(shopDataAccess === 'owner' ? [{
+      key: '/shop-data',
+      icon: <BarChartOutlined />,
+      label: <Link to="/shop-data">店铺数据</Link>
+    }] : []),
     {
       key: '/tasks',
       icon: <ClockCircleOutlined />,
@@ -123,21 +146,26 @@ export default function MainLayout() {
   }
 
   return (
-    <Layout className="main-layout">
+    <Layout className="main-layout" onKeyDown={event => {
+      if (event.key === 'Escape') setMobileMenuOpen(false)
+    }}>
+      {mobileMenuOpen && <button type="button" className="main-mobile-scrim" aria-label="关闭菜单" onClick={() => setMobileMenuOpen(false)} />}
       {/* 左侧边栏 - 260px 带文字 */}
       <Sider
         width={260}
-        className="main-sider"
+        id="main-navigation"
+        className={mobileMenuOpen ? 'main-sider open' : 'main-sider'}
       >
         {/* Logo */}
         <div className="sider-logo">
-          <div className="logo-icon">A</div>
-          <span className="logo-text">Accio Work</span>
+          <div className="logo-icon">O</div>
+          <span className="logo-text">OpenWorkBuddy</span>
         </div>
 
         {/* 主菜单 */}
         <Menu
           mode="inline"
+          onClick={() => setMobileMenuOpen(false)}
           selectedKeys={[location.pathname]}
           items={menuItems}
           className="sider-menu"
@@ -194,7 +222,7 @@ export default function MainLayout() {
           <Dropdown menu={{ items: userMenuItems }} placement="topRight">
             <div className="user-item">
               <Avatar icon={<UserOutlined />} size={32} />
-              <span>Accio User</span>
+              <span>用户</span>
             </div>
           </Dropdown>
         </div>
@@ -202,8 +230,13 @@ export default function MainLayout() {
 
       {/* 主内容区 - 不含Header */}
       <Layout className="main-content-layout">
+        <div className="main-mobile-toolbar">
+          <Button type="text" icon={<MenuOutlined />} aria-expanded={mobileMenuOpen} aria-controls="main-navigation" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
+            菜单
+          </Button>
+        </div>
         <Content className="main-content">
-          <Outlet />
+          <Outlet context={shopDataAccess} />
         </Content>
       </Layout>
 

@@ -1,0 +1,88 @@
+# 阿里巴巴国际站卖家查询
+
+OpenWorkBuddy 会从本插件的 mcp.json 加载卖家查询，连接器在网页中显示为「阿里巴巴国际站卖家数据」。插件按需由 OpenWorkBuddy 启动，无需另起 HTTP 服务或配置端口。
+
+## 本机使用
+
+1. 源码运行时，本插件已经位于项目的 `plugins/alibaba-intl/`。桌面安装版从用户主目录的 `OpenWorkBuddy/` 加载插件；指定了 `OPENWORKBUDDY_HOME` 时以该目录为准。手动安装到另一数据目录时，把 `plugin.json`、`mcp.json`、`mcp.js`、`seller-client.js`、`seller-tools.js` 和插件的 `skills/` 目录按原结构复制到其 `plugins/alibaba-intl/`。
+2. 将自己的现有卖家授权文件以 `seller-session.json` 为名 放在上述数据根目录的 `data/plugin-data/alibaba-international/`。原有文件名与插件内授权目录仍受支持。在已登录的 OpenWorkBuddy 连接器页面重连「阿里巴巴国际站卖家数据」，或重启应用以加载插件。
+3. 在主应用左侧打开「店铺数据」，点「立即采集」读取经营日报。店铺确认后，可在「每日采集」启用计划并选择本机时间。应用运行时执行，默认暂停，预设时间为 10:20。
+4. 在对话里也可直接查询，例如「过去七天，本店搜索渠道的询盘转化与行业优秀水平相差多少」「列出最近收到消息的卖家会话」「查本月的国际站交易订单」。
+
+授权文件需要 accessToken 和数字有效期 expiresAt（Unix 秒或毫秒）。也接受旧文件里的 token 字段。插件每次调用都会检查当前连接账号的会员等级，只接受 freeMember。凭证缺失、过期、网关拒绝或业务查询失败时，AI 会收到实际错误。过期后请在签发该凭证的客户端用自己的账号重新授权，再更新本机授权文件。两处授权文件都应仅留在本机。
+
+## 已接入的查询
+
+| 功能 | OpenWorkBuddy 工具 | 上游工具标识 |
+| --- | --- | --- |
+| 近 30 个统计日的经营历史 | shop_data_snapshot | data_advisor_shop_summary |
+| 店铺经营大盘 | shop_summary | data_advisor_shop_summary |
+| 平台经营诊断、本店当前星级与各赛道门槛 | shop_diagnosis、shop_star_rating | store_diagnose_brief、icbu-starrating-cgs-pc-page-data-open |
+| 搜索渠道逐日访客、询盘、TM 咨询及转化 | shop_search_channel_trend | data_advisor_shop_channel_trend |
+| 本店访客、询盘等买家分组的进店词 | shop_search_terms | data_advisor_shop_customer_profile |
+| 同一行业内各类目的规模、增速、供需或转化排名 | industry_category_rank | data_advisor_industry_cate_rank |
+| 本店五层商品数量与净变化、单品两期指标与门槛 | product_tier_summary、product_tier_changes | query_tier_scale、query_tier_change_attribution |
+| 本店商品按原产国和目的国查税则归类及税率参考 | product_tariff_estimate | icbu_logistics_customs_calculate_tariff_tool |
+| 店铺流量 | shop_traffic | data_advisor_shop_flow |
+| 本店各国访客或询盘、各渠道转化 | shop_region、shop_channel | data_advisor_shop_region、data_advisor_shop_channel |
+| 来过本店的买家还浏览了哪些商品 | visitor_destinations | data_advisor_to_product |
+| 本店滚动交易窗口及行业对标 | shop_trade_trend | data_advisor_trade_trend |
+| 店铺访客 | shop_visitors | data_advisor_visitor_detail |
+| 本店经营类目 | shop_categories | query_user_category |
+| 根据名称匹配行业类目 | category_lookup | data_advisor_category_infer |
+| 同类目候选店铺 | category_stores | data_advisor_supplier_selection |
+| 同类目热门商品及其店铺链接 | category_products | data_advisor_product_selection |
+| 行业卖家星级、询盘和交易分布 | industry_seller_profile | data_advisor_industry_seller_portrait |
+| 指定同行店铺的商品表现 | peer_products | data_advisor_shop_product |
+| 行业行情 | market_detail、market_trend | data_advisor_industry_market_detail、data_advisor_industry_market_trend |
+| 类目国家排名、细分需求与热词、行业买家分组 | market_country_rank、market_opportunities、industry_buyer_profile | data_advisor_industry_country_rank、data_advisor_opportunity_discovery、data_advisor_industry_buyer_profile |
+| 商品查询 | product_search、product_detail | list_products_by_name、list_products_by_id |
+| 商品经营表现 | product_metrics | data_advisor_shop_product |
+| 商品质量分 | product_score | get_product_score_detail |
+| 本店商品分层指标、优品或爆品门槛 | product_workbench_metrics、product_requirements | query_product_metrics、query_qualification_requirements |
+| 本店回复表现与同行服务基准 | shop_reply_benchmark | query_seller_shop_dim_diag_data |
+| 商品异常列表 | zero_effect_products、low_score_products | diagnosis_list_zero_effect_products、diagnosis_list_low_score_products |
+| IM 会话及历史 | im_conversations、im_history | query_recent_conversation、query_conversation_msg |
+| RFQ 采购需求、报价记录及权益 | rfq_search、rfq_quote_history、rfq_quote_rights | rfq-aw-search、rfq-quote-history-search、rfq-quote-rights-detail |
+| 店铺及商品违规 | shop_violations、product_violations | query_shop_violation_result、query_product_punish_result |
+| 物流订单 | logistics_orders | seller_logistics_oder_list |
+| 交易合同及订单 | trade_orders | queryTradeListMcp |
+
+经营历史以北京时间前天为结束日，返回店铺公司 ID、展示名和每条日报的原始统计日。可传 `expectedShopId` 校验当前授权对应的店铺。覆盖率列出缺失日和未纳入的记录。响应包含指标名称和单位，缺失值留空。店铺展示名资料暂时不可用时，仍可按已验证的公司 ID 采集经营数据。支付金额的币种和倍率待核实。
+
+搜索渠道趋势固定查询全部终端，按响应的 `statDate` 返回详情访客、询盘人数、TM 咨询人数、访客转商机比率和同行值。2026-11-30 实测返回最近七个统计日的四组记录。另测服务评分 `data_advisor_shop_service_score` 时，前天分区返回业务成功和空数据。
+
+按 ID 查询商品详情、质量分和违规记录时，插件先通过上游校验商品属于当前店铺。IM 历史消息使用当前登录人作为卖家的会话 ID。
+
+免费会员的 CRM 客户资料查询已下架。旧调用会收到本地诊断。2026-11-30 的上游复测和接口定义见文末研究记录。
+
+交易记录按本店卖家账号过滤。分页时把返回的 `nextStart` 用作下一次的 `start`；当上游分页无法确定本店准确总数时，`totalCount` 为 `null`。
+
+## 同行店铺与商品对标
+
+可以直接问「我是做剪叉式升降平台的，找三家同类目店铺，列出各店询盘表现靠前的商品，并与我的商品做对比」。插件附带的 [同行对标技能](skills/alibaba-peer-benchmark/SKILL.md) 会查类目、寻找候选店铺，然后用同一周期、同一指标逐店比较。
+
+类目店铺查询可能返回空结果。此时从该类目热门商品返回的店铺链接发现候选，并说明样本来源。单店接口每页最多 20 件，覆盖整家店铺；报告会注明其中有多少能确认属于目标类目。商品指数按上游日期和原始值展示。指标缺失、并列或排序无法确认时须标明。
+
+## 选市场和复盘经营
+
+可以问「我是做剪叉式升降机的，哪些国家值得优先了解？对照本店访客、询盘和美国仍有报价名额的 RFQ」。[市场分析技能](skills/alibaba-market-review/SKILL.md) 会将行业国家榜、本店地域数据与采购记录分别标明来源。国家榜按需传 `includeProductExamples=true` 查看商品样例。查细分市场用平台英文名，例如 `sceneName="Scissors Lift"`，配合 `leafCategoryName="Scissors Lift"` 和 `countryId="US"` 逐行核验。结果的 `coverage` 给出本页候选数与匹配数。需要逐日指数时传 `includeDailyTrend=true`。
+
+查询某款本店商品时，可以问「它距离优品还差哪项指标？」。工具先验证商品归属，再查工作台快照与门槛，保留不同考核期限和缺失值。查近期 RFQ 可以指定类目或英文词、国家、最低采购量和是否仍有报价名额。查本店待付款订单使用 `trade_orders` 的 `pendingPaymentOnly=true`。
+
+日常经营可直接问「结合平台本周诊断和星级门槛，列出最值得处理的两件事」「哪些进店词带来了询盘？」「核对这款商品发往美国和德国的平台关税估算」。需要跟单时可问「按承诺交期和未解答的问题排出今天的待办」。[日常运营技能](skills/alibaba-seller-operations/SKILL.md)
+
+## 验证方法
+
+在 OpenWorkBuddy 根目录运行：
+
+~~~powershell
+node plugins/alibaba-intl/test.js
+node plugins/alibaba-intl/test.js --live
+~~~
+
+第一条检查 OpenWorkBuddy 的 MCP 发现、启动、工具注册和入参限制。第二条使用当前本机账号实际执行只读查询，输出工具名、验证状态及失败原因。
+
+目录里的早期 OAuth 和演示报告保留为研究记录，当前使用流程以本页为准。
+
+[集成与验证记录](../../accio-analysis/IMPLEMENTATION-GUIDE.md) · [完整工具目录](../../accio-analysis/TOOLS-CATALOG.md) · [完整工具定义](../../accio-analysis/mcp-tools-complete.json)

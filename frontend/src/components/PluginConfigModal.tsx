@@ -2,8 +2,8 @@
  * 插件配置对话框
  */
 import React, { useState, useEffect } from 'react'
-import { Modal, Form, Input, InputNumber, Switch, Select, Space, message } from 'antd'
-import type { Plugin } from '@/stores/usePluginsStore'
+import { Alert, Modal, Form, Input, InputNumber, Switch, Select, Space, message } from 'antd'
+import { ALIBABA_SELLER_PLUGIN_ID, type Plugin } from '@/stores/usePluginsStore'
 import PluginAuthButton from './PluginAuthButton'
 
 export type ConfigFieldType =
@@ -28,23 +28,6 @@ interface PluginConfigModalProps {
 
 // 插件配置定义
 const PLUGIN_CONFIGS: Record<string, ConfigFieldType[]> = {
-  'alibaba-international': [
-    { type: 'oauth', label: '阿里巴巴账号授权', provider: 'alibaba' },
-    { type: 'text', label: '店铺ID', key: 'shopId', required: false },
-    { type: 'boolean', label: '自动同步商品', key: 'autoSync', default: true },
-    { type: 'number', label: '同步间隔（分钟）', key: 'syncInterval', min: 5, max: 60, default: 15 },
-    {
-      type: 'select',
-      label: '商品状态',
-      key: 'productStatus',
-      options: [
-        { label: '全部', value: 'all' },
-        { label: '仅上架', value: 'online' },
-        { label: '仅下架', value: 'offline' }
-      ],
-      default: 'online'
-    }
-  ],
   'shopify': [
     { type: 'text', label: 'Shop域名', key: 'shopDomain', required: true },
     { type: 'text', label: 'API Key', key: 'apiKey', required: true },
@@ -189,6 +172,19 @@ export default function PluginConfigModal({
   }
 
   if (!plugin) return null
+
+  if (plugin.id === ALIBABA_SELLER_PLUGIN_ID) {
+    return (
+      <Modal title={plugin.name} open={open} onCancel={onCancel} footer={null}>
+        <Alert
+          message="使用本机卖家授权"
+          description="此插件读取本机已有的阿里巴巴国际站卖家授权。把 seller-session.json 放入 OpenWorkBuddy 数据根目录下的 data/plugin-data/alibaba-international/，然后在主应用的连接器页面重连「阿里巴巴国际站卖家数据」。"
+          type="info"
+          showIcon
+        />
+      </Modal>
+    )
+  }
 
   const fields = getPluginConfigFields(plugin.id)
 

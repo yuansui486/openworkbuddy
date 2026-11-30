@@ -4432,11 +4432,11 @@ const PLUS_RENDER = {
     await refreshSkillsCache(!skillsCache.length);
     const q = plusSkillQ.trim().toLowerCase();
     const list = skillsCache.filter((s) =>
-      !q || String(s.name).toLowerCase().includes(q) || String(s.description || "").toLowerCase().includes(q));
+      !q || [s.name, extensionLabel(s.name), s.description].some((value) => String(value || "").toLowerCase().includes(q)));
     sub.innerHTML = plusHead("按哪份说明书做") +
       `<div class="pm-search">${ic("search", "i-sm")}<input id="pm-skill-q" placeholder="搜索技能" value="${esc(plusSkillQ)}"></div>` +
       `<div class="pm-list">${list.length
-        ? list.slice(0, 60).map((s) => plusItem(s.plugin ? "puzzle" : "wrench", s.name,
+        ? list.slice(0, 60).map((s) => plusItem(s.plugin ? "puzzle" : "wrench", extensionLabel(s.name),
             s.description || "（这份技能没写说明）", { val: s.name })).join("")
         : plusEmpty(q ? `没有匹配「${plusSkillQ}」的技能` : "还没有技能。装一个或自己写一份。")}</div>` +
       plusFoot(plusItem("settings", "管理技能", "从 GitHub 装、自己写、改正文", { act: "manage" }));
@@ -4468,14 +4468,14 @@ const PLUS_RENDER = {
     // 分组标题已经写了服务器名，行里只留后半截，不然一屏全是重复的前缀
     const secs = [["内置工具", tools.filter((t) => t.source === "builtin")]];
     for (const name of [...new Set(tools.filter((t) => t.source === "mcp").map((t) => t.server))]) {
-      secs.push([`连接器 ${name}`, tools.filter((t) => t.server === name)]);
+      secs.push([`连接器 ${extensionLabel(name)}`, tools.filter((t) => t.server === name)]);
     }
     sub.innerHTML = plusHead(`这一刻能用的工具 · 共 ${tools.length} 个`) +
       `<div class="pm-list">${secs.filter(([, l]) => l.length).map(([label, l]) =>
         `<div class="pm-h">${esc(label)} · ${l.length}</div>` + l.map((t) => plusItem(
           t.source === "mcp" ? "plug" : (TOOL_ICON[t.name] || "wrench"),
-          t.source === "mcp" ? t.short : (TOOL_SHORT[t.name] ? `${TOOL_SHORT[t.name]}（${t.name}）` : t.name),
-          t.description, { ro: true, mono: t.source === "mcp" })).join("")).join("")}</div>` +
+          t.source === "mcp" ? (t.title || t.short) : (TOOL_SHORT[t.name] ? `${TOOL_SHORT[t.name]}（${t.name}）` : t.name),
+          t.description, { ro: true, mono: t.source === "mcp" && !t.title })).join("")).join("")}</div>` +
       plusFoot(plusItem("shield", "关掉其中一些", "命令行、联网这些能整类关掉，在 安全 里", { act: "sec" }));
     sub.querySelectorAll('.pm-it[data-act="sec"]').forEach((it) => (it.onclick = (e) => {
       e.stopPropagation(); plusClose(); openModal("settings", "security");
@@ -4497,8 +4497,8 @@ const PLUS_RENDER = {
     };
     sub.innerHTML = plusHead(`连接器${d && d.total_tools ? ` · 已注入 ${d.total_tools} 个工具` : ""}`) +
       `<div class="pm-list">${list.length
-        ? list.map((m) => plusItem(m.plugin ? "puzzle" : "plug", m.name,
-            m.error || (m.plugin ? `来自插件 ${m.plugin}` : (m.url || m.command || "")), {
+        ? list.map((m) => plusItem(m.plugin ? "puzzle" : "plug", extensionLabel(m.name),
+            m.error || (m.plugin ? `来自插件 ${extensionLabel(m.plugin)}` : (m.url || m.command || "")), {
               val: m.name,
               right: state(m) + `<button class="pm-sw${m.enabled ? " on" : ""}" data-sw="${esc(m.name)}"${
                 canToggle ? "" : " disabled"} title="${m.enabled ? "关掉它" : "打开它"}" aria-label="${esc(m.name)}"></button>`,

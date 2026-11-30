@@ -58,7 +58,7 @@ frontend/
 
 ### 2. vite.config.ts
 - 开发服务器端口改为 5173（Vite 默认端口）
-- 添加 API 代理配置，代理 `/api` 到 `http://localhost:3000`
+- 添加 API 代理配置，按后端的 `PORT` 或 `config.json` 代理 `/api`。如需连接其他后端，在 `.env.local` 设置 `VITE_API_BASE_URL`
 - 保留其他原有配置（路径别名、代码分割等）
 
 ### 3. index.html
