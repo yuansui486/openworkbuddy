@@ -52,12 +52,23 @@ skills/hongshuskill/
 # 私有自用的发布管线（含本机专属配置），不进仓库
 skills/*-pro/
 
+# 本机授权数据和 Accio 解包、归档、调试产物
+.auth/
+/accio-analysis/app-*/
+/openworkbuddy-archive/
+/accio-analysis/archive/
+/oauth-params.json
+/debug-token-response.js
+/nul
+
 # 用户安装的 Agent Plugins 和本地凭证属于运行数据。国际站只提交插件源码和说明。
 plugins/*
 !plugins/base.js
 !plugins/alibaba-intl/
 plugins/alibaba-intl/*
 !plugins/alibaba-intl/plugin.json
+!plugins/alibaba-intl/index.js
+!plugins/alibaba-intl/test.js
 !plugins/alibaba-intl/mcp.json
 !plugins/alibaba-intl/mcp.js
 !plugins/alibaba-intl/seller-client.js
