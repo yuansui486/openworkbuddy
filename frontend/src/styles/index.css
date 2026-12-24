@@ -12,12 +12,6 @@
   -webkit-backface-visibility: hidden;
 }
 
-html {
-  /* 启用 GPU 加速 */
-  transform: translateZ(0);
-  -webkit-transform: translateZ(0);
-}
-
 body {
   /* 防止页面跳动 */
   overflow-y: scroll;

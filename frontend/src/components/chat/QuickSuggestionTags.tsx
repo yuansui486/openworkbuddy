@@ -2,19 +2,7 @@ import React, { useRef } from 'react'
 import { Tag } from 'antd'
 import './QuickSuggestionTags.css'
 
-const QUICK_TAGS = [
-  '找货源',
-  '图片处理',
-  '文档处理',
-  '数据分析',
-  '商品素材',
-  '趋势发现',
-  '营销视觉',
-  '幻灯片',
-  '比价',
-  '翻译',
-  '文案生成'
-]
+const QUICK_TAGS = ['采购建议', '询盘回复草稿', '数据分析', '翻译', '文案生成']
 
 interface QuickSuggestionTagsProps {
   onTagClick: (tag: string) => void

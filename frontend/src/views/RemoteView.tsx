@@ -56,7 +56,7 @@ export default function RemoteView() {
       const id = await remoteServer.start()
       setSessionId(id)
       setServerStatus('running')
-      message.success('服务已启动')
+      message.success('已连接中继')
     } catch (error) {
       console.error('启动服务失败:', error)
       message.error('启动服务失败: ' + (error instanceof Error ? error.message : '未知错误'))
@@ -74,13 +74,13 @@ export default function RemoteView() {
 
   const handleRefresh = () => {
     setDevices(remoteServer.getConnectedDevices())
-    message.success('已刷新设备列表')
+    message.success('已读取本地设备列表')
   }
 
   const handleManualSync = async () => {
     try {
       await sessionSync.manualSync()
-      message.success('同步成功')
+      message.success('已向中继发送会话状态，设备接收情况未知')
     } catch (error) {
       message.error('同步失败')
     }
@@ -95,22 +95,13 @@ export default function RemoteView() {
     }
   }
 
-  const handleCopySessionId = () => {
-    navigator.clipboard.writeText(sessionId)
-    message.success('会话 ID 已复制到剪贴板')
-  }
-
-  const handleCopyUrl = () => {
-    const url = `https://mobile.example.com/connect?session=${sessionId}`
-    navigator.clipboard.writeText(url)
-    message.success('连接地址已复制到剪贴板')
-  }
-
-  // 生成 QR Code API URL（使用免费在线服务）
-  const getQRCodeUrl = (sessionId: string) => {
-    const connectUrl = `https://mobile.example.com/connect?session=${sessionId}`
-    // 使用 qrcode.react 或在线 API 生成二维码
-    return `https://api.qrserver.com/v1/create-qr-code/?size=256x256&data=${encodeURIComponent(connectUrl)}`
+  const handleCopySessionId = async () => {
+    try {
+      await navigator.clipboard.writeText(sessionId)
+      message.success('会话 ID 已复制到剪贴板')
+    } catch {
+      message.error('复制失败，请手动复制会话 ID')
+    }
   }
 
   const deviceColumns: ColumnsType<RemoteSession> = [
@@ -169,7 +160,7 @@ export default function RemoteView() {
             <MobileOutlined className="header-icon" />
             <div className="header-text">
               <h2>手机遥控电脑</h2>
-              <p>扫码连接手机，远程控制电脑端操作</p>
+              <p>本机中继连接与会话同步</p>
             </div>
           </div>
           <div className="header-right">
@@ -219,12 +210,12 @@ export default function RemoteView() {
         {serverStatus === 'running' && (
           <>
             <Alert
-              message="服务运行中"
+              message="已连接中继"
               description={
                 <div>
                   <div>会话 ID: <code>{sessionId}</code></div>
                   <div style={{ marginTop: 8 }}>
-                    使用手机扫描下方二维码连接，或手动输入会话 ID
+                    扫码配对未接入，请通过中继客户端使用会话 ID
                   </div>
                 </div>
               }
@@ -235,22 +226,6 @@ export default function RemoteView() {
             />
 
             <div className="qrcode-section">
-              <div className="qrcode-container">
-                <h3>扫码连接</h3>
-                <img
-                  src={getQRCodeUrl(sessionId)}
-                  alt="连接二维码"
-                  className="qrcode-image"
-                  onError={(e) => {
-                    // 如果图片加载失败，显示会话 ID
-                    e.currentTarget.style.display = 'none'
-                  }}
-                />
-                <div className="qrcode-hint">
-                  使用手机扫描此二维码
-                </div>
-              </div>
-
               <div className="connection-info">
                 <h3>连接信息</h3>
                 <div className="info-item">
@@ -261,19 +236,6 @@ export default function RemoteView() {
                       size="small"
                       icon={<CopyOutlined />}
                       onClick={handleCopySessionId}
-                    >
-                      复制
-                    </Button>
-                  </Space>
-                </div>
-                <div className="info-item">
-                  <span className="info-label">连接地址:</span>
-                  <Space>
-                    <code className="info-value">mobile.example.com</code>
-                    <Button
-                      size="small"
-                      icon={<CopyOutlined />}
-                      onClick={handleCopyUrl}
                     >
                       复制
                     </Button>
@@ -323,10 +285,7 @@ export default function RemoteView() {
           <div className="empty-state">
             <MobileOutlined className="empty-icon" />
             <h3>手机遥控功能</h3>
-            <p>启动服务后，可以通过手机扫码连接并远程控制电脑端</p>
-            <p style={{ color: '#8c8c8c', fontSize: 13, marginTop: 8 }}>
-              功能包括：远程执行技能、发送消息、控制任务等
-            </p>
+            <p>扫码配对、远程执行技能与定时任务控制未接入。</p>
             <Alert
               message="需要 WebSocket 中继服务器"
               description="手机遥控功能需要部署 WebSocket 中继服务器。开发环境默认连接 localhost:3001"

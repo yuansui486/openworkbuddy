@@ -1,14 +1,12 @@
 import React, { useState } from 'react'
 import { Card, Button, Empty, Badge, message, Select } from 'antd'
 import { PlusOutlined, TeamOutlined, MessageOutlined } from '@ant-design/icons'
-import { useNavigate } from 'react-router-dom'
 import { useExpertsStore } from '@/stores/useExpertsStore'
 import PageHeader from '@/components/PageHeader'
 import ExpertGroupModal from '@/components/ExpertGroupModal'
 import './ExpertGroupsView.css'
 
 export default function ExpertGroupsView() {
-  const navigate = useNavigate()
   const expertsStore = useExpertsStore()
   const [groupModalOpen, setGroupModalOpen] = useState(false)
   const [searchText, setSearchText] = useState('')
@@ -19,15 +17,11 @@ export default function ExpertGroupsView() {
 
   const handleTeamCreate = (name: string, description: string, memberIds: string[]) => {
     expertsStore.createTeam(name, description, memberIds)
-    message.success(`群聊"${name}"创建成功！`)
+    message.success(`已在本机创建专家组“${name}”`)
     setGroupModalOpen(false)
   }
 
-  const handleStartChat = (groupId: string) => {
-    navigate('/chat')
-  }
-
-  const filteredGroups = expertsStore.expertTeams.filter(group => {
+  const filteredGroups = expertsStore.getExpertTeams().filter(group => {
     if (!searchText) return true
     const query = searchText.toLowerCase()
     return (
@@ -40,11 +34,11 @@ export default function ExpertGroupsView() {
     <div className="expert-groups-view">
       <PageHeader
         title="专家组"
-        showTutorial={true}
+        showTutorial={false}
         searchPlaceholder="搜索专家组"
         onSearch={setSearchText}
         primaryAction={{
-          label: '创建群聊',
+          label: '创建专家组',
           icon: <TeamOutlined />,
           onClick: handleCreateTeam
         }}
@@ -52,14 +46,14 @@ export default function ExpertGroupsView() {
 
       <div className="expert-groups-container">
         <p className="expert-groups-subtitle">
-          已创建 {filteredGroups.length} 个专家组
+          本地专家组与预设共 {filteredGroups.length} 个
         </p>
 
         <div className="expert-groups-grid">
           {filteredGroups.length === 0 ? (
             <Empty description="未找到匹配的专家组">
               <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateTeam}>
-                创建群聊
+                创建专家组
               </Button>
             </Empty>
           ) : (
@@ -110,12 +104,9 @@ export default function ExpertGroupsView() {
                 <Button
                   block
                   className="group-chat-btn"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    handleStartChat(group.id)
-                  }}
+                  disabled
                 >
-                  <MessageOutlined /> 群聊
+                  <MessageOutlined /> 群聊未接入
                 </Button>
               </Card>
             ))
@@ -123,7 +114,7 @@ export default function ExpertGroupsView() {
         </div>
       </div>
 
-      {/* 创建群聊弹窗 */}
+      {/* 创建专家组弹窗 */}
       <ExpertGroupModal
         open={groupModalOpen}
         onClose={() => setGroupModalOpen(false)}

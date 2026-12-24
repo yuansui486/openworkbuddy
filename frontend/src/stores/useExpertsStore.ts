@@ -13,14 +13,10 @@ export interface Expert {
   specialty: string      // 专长描述
   description: string
   tags: string[]
-  rating: number         // 评分 1-5
-  responseTime: string   // 响应时间描述
   skills: string[]       // 关联技能 (skill IDs)
   plugins: string[]      // 关联插件 (plugin IDs)
   systemPrompt: string   // 核心指令
   knowledgeFiles: string[] // 知识库文件列表
-  online: boolean
-  verified: boolean
   category?: string      // 专家分类
   createdAt?: number
   updatedAt?: number
@@ -43,14 +39,10 @@ const BUILT_IN_EXPERTS: Expert[] = [
     specialty: '国际站运营 · RFQ · 买家管理',
     description: '专注于阿里巴巴国际站卖家运营，擅长 RFQ 商机挖掘、买家背调与询盘转化，帮助中小外贸企业开拓海外市场。',
     tags: ['国际贸易', 'RFQ', '买家分析', '询盘优化'],
-    rating: 4.8,
-    responseTime: '通常在几秒内响应',
-    skills: ['alibaba-global-rfq-discovery', 'alibaba-global-chat-analysis-pro', 'alibaba-global-buyercheck-bgcheck'],
-    plugins: ['alibaba-international'],
+    skills: [],
+    plugins: [],
     systemPrompt: '你是跨境贸易专家，专注于阿里巴巴国际站卖家运营。',
     knowledgeFiles: [],
-    online: true,
-    verified: true,
     category: 'ecommerce',
     createdAt: Date.now(),
     updatedAt: Date.now()
@@ -63,14 +55,10 @@ const BUILT_IN_EXPERTS: Expert[] = [
     specialty: '商品发布 · SEO优化 · 类目分析',
     description: '深耕跨境电商商品运营，提供商品标题、详情、关键词优化，助力商品排名提升和曝光增长。',
     tags: ['商品优化', 'SEO', '类目规划', '图片优化'],
-    rating: 4.7,
-    responseTime: '通常在几秒内响应',
-    skills: ['alibaba-global-smart-publish', 'alibaba-global-smart-optimize', 'alibaba-global-product-deep-dive'],
-    plugins: ['alibaba-international'],
+    skills: [],
+    plugins: [],
     systemPrompt: '你是商品运营专家，专注于商品发布与优化。',
     knowledgeFiles: [],
-    online: true,
-    verified: true,
     category: 'ecommerce',
     createdAt: Date.now(),
     updatedAt: Date.now()
@@ -83,14 +71,10 @@ const BUILT_IN_EXPERTS: Expert[] = [
     specialty: '店铺数据 · 市场趋势 · 竞品研究',
     description: '专注于跨境电商数据分析，整合多平台数据，提供市场趋势洞察、竞品分析和经营优化建议。',
     tags: ['数据分析', '市场调研', '竞品分析', '趋势预测'],
-    rating: 4.9,
-    responseTime: '通常在几秒内响应',
-    skills: ['alibaba-global-store-diagnosis', 'alibaba-global-blue-ocean-finder', 'alibaba-global-hot-product-insight'],
-    plugins: ['alibaba-international'],
+    skills: [],
+    plugins: [],
     systemPrompt: '你是数据分析师，专注于电商数据分析与市场洞察。',
     knowledgeFiles: [],
-    online: true,
-    verified: true,
     category: 'data',
     createdAt: Date.now(),
     updatedAt: Date.now()
@@ -103,14 +87,10 @@ const BUILT_IN_EXPERTS: Expert[] = [
     specialty: '国际物流 · 关税 · 清关',
     description: '熟悉全球主流物流渠道，提供运费估算、物流方案对比、清关建议，帮助优化供应链成本。',
     tags: ['国际物流', '关税计算', '清关', '供应链'],
-    rating: 4.6,
-    responseTime: '通常在几秒内响应',
-    skills: ['alibaba-global-logistics-assistant'],
+    skills: [],
     plugins: [],
     systemPrompt: '你是物流专家，擅长国际物流与供应链管理。',
     knowledgeFiles: [],
-    online: false,
-    verified: true,
     category: 'logistics',
     createdAt: Date.now(),
     updatedAt: Date.now()
@@ -123,14 +103,10 @@ const BUILT_IN_EXPERTS: Expert[] = [
     specialty: '文案创作 · 视频脚本 · 营销内容',
     description: '结合 AI 技术与营销经验，高效生成产品描述、营销文案、视频脚本，支持多语言内容创作。',
     tags: ['文案创作', '多语言', '视频脚本', 'AI生成'],
-    rating: 4.8,
-    responseTime: '通常在几秒内响应',
-    skills: ['alibaba-global-ai-image-studio', 'alibaba-global-smart-publish'],
-    plugins: ['alibaba-international'],
+    skills: [],
+    plugins: [],
     systemPrompt: '你是AI内容创作专家，擅长文案与营销内容创作。',
     knowledgeFiles: [],
-    online: true,
-    verified: false,
     category: 'ecommerce',
     createdAt: Date.now(),
     updatedAt: Date.now()
@@ -143,14 +119,10 @@ const BUILT_IN_EXPERTS: Expert[] = [
     specialty: '亚马逊 · FBA · PPC广告',
     description: '专注亚马逊平台运营，提供选品分析、Listing 优化、PPC 广告策略和 FBA 管理建议。',
     tags: ['亚马逊', 'FBA', 'PPC', 'Listing优化'],
-    rating: 4.7,
-    responseTime: '通常在几秒内响应',
-    skills: ['alibaba-global-amazon-market-intel'],
+    skills: [],
     plugins: [],
     systemPrompt: '你是亚马逊运营专家，专注于亚马逊平台运营。',
     knowledgeFiles: [],
-    online: true,
-    verified: true,
     category: 'ecommerce',
     createdAt: Date.now(),
     updatedAt: Date.now()
@@ -195,7 +167,7 @@ function loadStoredTeams(): ExpertTeam[] {
     const raw = localStorage.getItem('alibaba_expert_teams')
     if (raw) {
       const parsed = JSON.parse(raw) as ExpertTeam[]
-      return parsed.length ? parsed : [...BUILT_IN_TEAMS]
+      if (Array.isArray(parsed)) return parsed
     }
   } catch {}
   return [...BUILT_IN_TEAMS]
@@ -207,14 +179,11 @@ interface ExpertsStore {
   activeTab: 'expert' | 'team'
 
   // Computed
-  allExperts: Expert[]
-  expertTeams: ResolvedExpertTeam[]
-  onlineExperts: Expert[]
-  offlineExperts: Expert[]
+  getExpertTeams: () => ResolvedExpertTeam[]
 
   // Actions
   getExpertById: (id: string) => Expert | undefined
-  addExpert: (expert: Omit<Expert, 'id' | 'rating' | 'responseTime' | 'verified' | 'createdAt' | 'updatedAt'>) => Expert
+  addExpert: (expert: Omit<Expert, 'id' | 'createdAt' | 'updatedAt'>) => Expert
   updateExpert: (id: string, updates: Partial<Expert>) => void
   deleteExpert: (id: string) => void
   createTeam: (name: string, description: string, memberIds: string[]) => ExpertTeam
@@ -236,11 +205,7 @@ export const useExpertsStore = create<ExpertsStore>()(
         teams: loadStoredTeams(),
         activeTab: 'expert',
 
-        get allExperts() {
-          return get().experts
-        },
-
-        get expertTeams() {
+        getExpertTeams() {
           const { teams, experts } = get()
           return teams.map(t => ({
             id: t.id,
@@ -253,14 +218,6 @@ export const useExpertsStore = create<ExpertsStore>()(
           }))
         },
 
-        get onlineExperts() {
-          return get().experts.filter(e => e.online)
-        },
-
-        get offlineExperts() {
-          return get().experts.filter(e => !e.online)
-        },
-
         getExpertById: (id) => {
           return get().experts.find(e => e.id === id)
         },
@@ -269,9 +226,6 @@ export const useExpertsStore = create<ExpertsStore>()(
           const newExpert: Expert = {
             ...expertData,
             id: `expert-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-            rating: 5.0,
-            responseTime: '通常在几秒内响应',
-            verified: false,
             createdAt: Date.now(),
             updatedAt: Date.now()
           }

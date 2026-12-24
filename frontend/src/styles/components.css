@@ -7,8 +7,7 @@
 .ant-modal-root {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  transform: translateZ(0);
-  -webkit-transform: translateZ(0);
+  /* 不设置 transform，让固定定位的遮罩和弹窗以视口为基准。 */
 }
 
 .ant-modal-mask {

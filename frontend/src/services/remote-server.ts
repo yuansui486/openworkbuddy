@@ -161,9 +161,8 @@ class RemoteServer {
    * 广播消息到所有设备
    */
   broadcast(data: any) {
-    this.connectedDevices.forEach((_, deviceId) => {
-      this.sendToDevice(deviceId, data)
-    })
+    const sent = [...this.connectedDevices.keys()].map(id => this.sendToDevice(id, data))
+    return sent.length > 0 && sent.every(Boolean)
   }
 
   /**

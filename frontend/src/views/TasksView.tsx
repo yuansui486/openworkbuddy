@@ -1,243 +1,103 @@
-import React, { useState } from 'react'
-import { Card, Button, Table, Tag, Space, message, Popconfirm } from 'antd'
-import {
-  PlayCircleOutlined,
-  PauseCircleOutlined,
-  DeleteOutlined,
-  PlusOutlined,
-  HistoryOutlined,
-  EditOutlined
-} from '@ant-design/icons'
-import { useTasksStore } from '@/stores/useTasksStore'
+import { useState } from 'react'
+import { Alert, Button, Card, Table, Tag, Space, message, Popconfirm } from 'antd'
+import { DeleteOutlined, PlusOutlined, HistoryOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons'
 import TaskCreateModal from '@/components/TaskCreateModal'
 import TaskHistoryModal from '@/components/TaskHistoryModal'
 import type { ColumnsType } from 'antd/es/table'
-import type { ScheduledTask } from '@/stores/useTasksStore'
+import { changeSchedule, loadSchedules, type ScheduledTask, type ScheduleAction } from '@/services/schedules'
+import { useResource } from '@/services/useResource'
+import { errorText } from '@/services/api'
 import './TasksView.css'
 
 export default function TasksView() {
-  const tasksStore = useTasksStore()
-  const [createModalOpen, setCreateModalOpen] = useState(false)
-  const [historyModalOpen, setHistoryModalOpen] = useState(false)
-  const [editingTask, setEditingTask] = useState<ScheduledTask | null>(null)
-  const [selectedTask, setSelectedTask] = useState<ScheduledTask | null>(null)
+  const { data, loading, error, refresh } = useResource(loadSchedules)
+  const [editing, setEditing] = useState<ScheduledTask | 'new' | null>(null)
+  const [history, setHistory] = useState<ScheduledTask | null>(null)
+  const [pending, setPending] = useState<{ id: string; action: ScheduleAction }>()
 
-  const handleToggle = (id: string) => {
-    tasksStore.toggleTask(id)
-    const task = tasksStore.allTasks.find(t => t.id === id)
-    if (task) {
-      message.success(task.status === 'active' ? '任务已启动' : '任务已暂停')
-    }
-  }
-
-  const handleExecute = async (id: string) => {
+  async function perform(id: string, action: ScheduleAction) {
+    setPending({ id, action })
     try {
-      message.loading({ content: '正在执行任务...', key: 'execute', duration: 0 })
-      await tasksStore.executeTask(id)
-      message.success({ content: '任务执行成功', key: 'execute' })
-    } catch (error) {
-      message.error({
-        content: `执行失败: ${error instanceof Error ? error.message : '未知错误'}`,
-        key: 'execute'
-      })
+      await changeSchedule(id, action)
+      if (action === 'run') message.info('主服务已返回，请查看运行历史核对结果')
+      else message.success({ enable: '已启用排期', pause: '已暂停排期', delete: '任务已删除' }[action])
+    } catch (err) {
+      message.error(errorText(err))
+    } finally {
+      setPending(undefined)
+      refresh()
     }
-  }
-
-  const handleDelete = (id: string) => {
-    tasksStore.deleteTask(id)
-    message.success('任务已删除')
-  }
-
-  const handleEdit = (task: ScheduledTask) => {
-    setEditingTask(task)
-    setCreateModalOpen(true)
-  }
-
-  const handleViewHistory = (task: ScheduledTask) => {
-    setSelectedTask(task)
-    setHistoryModalOpen(true)
-  }
-
-  const handleCreateNew = () => {
-    setEditingTask(null)
-    setCreateModalOpen(true)
-  }
-
-  const handleCloseCreateModal = () => {
-    setCreateModalOpen(false)
-    setEditingTask(null)
-  }
-
-  const handleCloseHistoryModal = () => {
-    setHistoryModalOpen(false)
-    setSelectedTask(null)
   }
 
   const columns: ColumnsType<ScheduledTask> = [
     {
-      title: '任务名称',
-      dataIndex: 'name',
-      key: 'name',
-      render: (text, record) => (
-        <div>
-          <div style={{ fontWeight: 500, marginBottom: 4 }}>{text}</div>
-          <div style={{ fontSize: 12, color: '#999' }}>{record.description}</div>
-          {record.tags && record.tags.length > 0 && (
-            <div style={{ marginTop: 6 }}>
-              {record.tags.map(tag => (
-                <Tag key={tag} color="blue" style={{ fontSize: 11 }}>
-                  {tag}
-                </Tag>
-              ))}
-            </div>
-          )}
-        </div>
-      )
+      title: '任务名称', dataIndex: 'name',
+      render: (name, task) => <div style={{ overflowWrap: 'anywhere' }}>
+        <strong>{name}</strong>
+        <div>{task.task}</div>
+      </div>
     },
     {
-      title: '执行技能',
-      dataIndex: 'skillName',
-      key: 'skillName',
-      width: 150,
-      render: (text) => (
-        <Tag color="cyan">{text}</Tag>
-      )
+      title: '排期', width: 165,
+      render: (_, t) => t.at ? new Date(t.at).toLocaleString('zh-CN') : <code>{t.cron}</code>
     },
     {
-      title: '频率',
-      dataIndex: 'frequency',
-      key: 'frequency',
-      width: 100
+      title: '上次执行', width: 210,
+      render: (_, t) => t.running ? '执行中，请刷新查看结果' : <>
+        {t.last_run && <div>{new Date(t.last_run).toLocaleString('zh-CN')}</div>}
+        <div style={{ overflowWrap: 'anywhere' }}>{t.last_result || '暂无结果'}</div>
+      </>
     },
     {
-      title: '下次执行',
-      dataIndex: 'nextRunAt',
-      key: 'nextRunAt',
-      width: 180
+      title: '状态', width: 115,
+      render: (_, t) => <>
+        <Tag color={t.enabled ? 'green' : 'default'}>{t.enabled ? '已启用' : t.at && t.fired_at ? '已到期' : '已停用'}</Tag>
+        {t.disabled_reason && <div>{t.disabled_reason}</div>}
+      </>
     },
     {
-      title: '上次结果',
-      dataIndex: 'lastResult',
-      key: 'lastResult',
-      width: 200,
-      render: (text, record) => {
-        if (!text) return <span style={{ color: '#999' }}>-</span>
+      title: '操作', width: 260,
+      render: (_, t) => {
+        const busy = t.running || !!pending
         return (
-          <div style={{ fontSize: 12, color: record.status === 'failed' ? '#ff4d4f' : '#595959' }}>
-            {text.length > 50 ? text.slice(0, 50) + '...' : text}
-          </div>
+          <Space wrap size="small">
+            <Button size="small" disabled={busy || !!(t.at && t.fired_at && !t.enabled)}
+              onClick={() => perform(t.id, t.enabled ? 'pause' : 'enable')}>
+              {t.enabled ? '暂停' : '启用'}
+            </Button>
+            <Popconfirm title="立即执行真实任务？" description="可能调用工具并消耗模型额度。"
+              disabled={busy} onConfirm={() => perform(t.id, 'run')}>
+              <Button size="small" type="primary" disabled={busy} loading={pending?.id === t.id && pending.action === 'run'}>立即执行</Button>
+            </Popconfirm>
+            <Button size="small" disabled={busy} icon={<EditOutlined />} onClick={() => setEditing(t)}>编辑</Button>
+            <Button size="small" icon={<HistoryOutlined />} onClick={() => setHistory(t)}>历史</Button>
+            <Popconfirm title="删除任务及其运行记录？" disabled={busy} onConfirm={() => perform(t.id, 'delete')}>
+              <Button size="small" danger disabled={busy} aria-label="删除任务" icon={<DeleteOutlined />} />
+            </Popconfirm>
+          </Space>
         )
       }
-    },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      key: 'status',
-      width: 100,
-      render: (status: string) => {
-        const config: Record<string, { color: string; text: string }> = {
-          active: { color: 'green', text: '运行中' },
-          paused: { color: 'default', text: '已暂停' },
-          running: { color: 'blue', text: '执行中' },
-          failed: { color: 'red', text: '失败' }
-        }
-        const statusConfig = config[status] || { color: 'default', text: status }
-        return <Tag color={statusConfig.color}>{statusConfig.text}</Tag>
-      }
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 260,
-      render: (_, record) => (
-        <Space size="small">
-          <Button
-            size="small"
-            icon={record.status === 'active' ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
-            onClick={() => handleToggle(record.id)}
-          >
-            {record.status === 'active' ? '暂停' : '启动'}
-          </Button>
-          <Button
-            size="small"
-            type="primary"
-            onClick={() => handleExecute(record.id)}
-            disabled={record.status === 'running'}
-          >
-            立即执行
-          </Button>
-          <Button
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => handleEdit(record)}
-          >
-            编辑
-          </Button>
-          <Button
-            size="small"
-            icon={<HistoryOutlined />}
-            onClick={() => handleViewHistory(record)}
-          >
-            历史
-          </Button>
-          <Popconfirm
-            title="确定删除此任务？"
-            onConfirm={() => handleDelete(record.id)}
-            okText="确定"
-            cancelText="取消"
-          >
-            <Button
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-            />
-          </Popconfirm>
-        </Space>
-      )
     }
   ]
 
   return (
     <div className="tasks-view">
-      <Card
-        title={
-          <div className="tasks-header">
-            <div className="tasks-title">定时任务管理</div>
-            <div className="tasks-subtitle">自动化执行技能，提升运营效率</div>
-          </div>
-        }
-        extra={
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={handleCreateNew}
-          >
-            创建任务
-          </Button>
-        }
-      >
-        <Table
-          columns={columns}
-          dataSource={tasksStore.allTasks}
-          rowKey="id"
-          pagination={{
-            pageSize: 10,
-            showTotal: (total) => `共 ${total} 个任务`
-          }}
-        />
+      <Card title={<div className="tasks-header">
+        <div className="tasks-title">定时任务管理</div>
+        <div className="tasks-subtitle">由主服务调度执行，刷新可查看最新状态</div>
+      </div>} extra={<Space>
+        <Button icon={<ReloadOutlined />} onClick={refresh} loading={loading}>刷新</Button>
+        <Button type="primary" disabled={!data || !!pending} icon={<PlusOutlined />} onClick={() => setEditing('new')}>
+          创建任务
+        </Button>
+      </Space>}>
+        {error ? <Alert type="error" showIcon message={error} /> :
+          <Table columns={columns} dataSource={data} rowKey="id" loading={loading} scroll={{ x: 960 }}
+            pagination={{ pageSize: 10, showTotal: total => `共 ${total} 个任务` }} />}
       </Card>
-
-      <TaskCreateModal
-        open={createModalOpen}
-        onClose={handleCloseCreateModal}
-        editingTask={editingTask}
-      />
-
-      <TaskHistoryModal
-        open={historyModalOpen}
-        onClose={handleCloseHistoryModal}
-        task={selectedTask}
-      />
+      {editing && <TaskCreateModal task={editing === 'new' ? undefined : editing}
+        onClose={() => setEditing(null)} refresh={refresh} />}
+      {history && <TaskHistoryModal task={history} onClose={() => setHistory(null)} />}
     </div>
   )
 }

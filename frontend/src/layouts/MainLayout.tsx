@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Outlet, Link, useLocation } from 'react-router-dom'
-import { Layout, Menu, Avatar, Dropdown, Badge, Tabs, Tooltip, Modal, Input, Button, message } from 'antd'
+import { Layout, Menu, Avatar, Dropdown, Tabs, Tooltip, Button } from 'antd'
 import {
   MessageOutlined,
   TeamOutlined,
@@ -25,13 +25,10 @@ import type { ShopDataAccess } from '@/views/ShopDataView'
 import './MainLayout.css'
 
 const { Sider, Content } = Layout
-const { TextArea } = Input
 
 export default function MainLayout() {
   const location = useLocation()
   const [expertTabKey, setExpertTabKey] = useState<'expert' | 'group'>('expert')
-  const [shareModalOpen, setShareModalOpen] = useState(false)
-  const [shareContent, setShareContent] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [shopDataAccess, setShopDataAccess] = useState<ShopDataAccess>('loading')
 
@@ -63,6 +60,11 @@ export default function MainLayout() {
           <span className="new-badge">新</span>
         </div>
       )
+    },
+    {
+      key: '/skills',
+      icon: <RobotOutlined />,
+      label: <Link to="/skills">技能与工具</Link>
     },
     {
       key: '/plugins',
@@ -121,20 +123,6 @@ export default function MainLayout() {
       onClick: () => window.location.hash = '/settings'
     }
   ]
-
-  const handleShare = () => {
-    setShareModalOpen(true)
-  }
-
-  const handleShareSubmit = () => {
-    if (!shareContent.trim()) {
-      message.warning('请输入分享内容')
-      return
-    }
-    message.success('分享成功！')
-    setShareContent('')
-    setShareModalOpen(false)
-  }
 
   const handleExpertTabChange = (key: string) => {
     setExpertTabKey(key as 'expert' | 'group')
@@ -198,18 +186,18 @@ export default function MainLayout() {
           />
           {expertTabKey === 'expert' && (
             <div className="empty-tasks-hint">
-              <span>无活跃任务</span>
+              <Link to="/tasks">查看任务状态</Link>
             </div>
           )}
         </div>
 
         {/* 分享按钮 */}
         <div className="sider-share">
-          <Tooltip title="分享到工作区" placement="top">
+          <Tooltip title="分享未接入" placement="top">
             <Button
               type="text"
               icon={<ShareAltOutlined />}
-              onClick={handleShare}
+              disabled
               className="share-button"
             >
               分享
@@ -239,34 +227,6 @@ export default function MainLayout() {
           <Outlet context={shopDataAccess} />
         </Content>
       </Layout>
-
-      {/* 分享提示框 */}
-      <Modal
-        title="分享到工作区"
-        open={shareModalOpen}
-        onOk={handleShareSubmit}
-        onCancel={() => {
-          setShareModalOpen(false)
-          setShareContent('')
-        }}
-        okText="分享"
-        cancelText="取消"
-        width={500}
-      >
-        <div style={{ marginBottom: 16 }}>
-          <p style={{ marginBottom: 8, color: 'var(--color-text-secondary)' }}>
-            分享您的想法、文档或链接到工作区
-          </p>
-          <TextArea
-            value={shareContent}
-            onChange={(e) => setShareContent(e.target.value)}
-            placeholder="输入分享内容..."
-            rows={6}
-            maxLength={500}
-            showCount
-          />
-        </div>
-      </Modal>
     </Layout>
   )
 }

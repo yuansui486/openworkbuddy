@@ -5,7 +5,6 @@ import 'highlight.js/styles/github.css'
 import './MessageBubble.css'
 import { UserOutlined, LoadingOutlined, CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons'
 import type { Message } from '@/stores/useChatStore'
-import { useSkillsStore } from '@/stores/useSkillsStore'
 
 interface MessageBubbleProps {
   message: Message
@@ -25,17 +24,11 @@ renderer.code = ({ text, lang }: { text: string; lang?: string }) => {
 }
 
 const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
-  const getSkillById = useSkillsStore((state) => state.getSkillById)
 
   const renderedContent = useMemo(() => {
     if (!message.content) return ''
     return marked(message.content, { renderer }) as string
   }, [message.content])
-
-  const skillName = useMemo(() =>
-    message.skillId ? getSkillById(message.skillId)?.name ?? '' : '',
-    [message.skillId, getSkillById]
-  )
 
   const timeStr = useMemo(() => {
     const d = new Date(message.createdAt)
@@ -82,14 +75,6 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
       )}
 
       <div className="bubble-content">
-        {/* 技能标签 */}
-        {message.skillId && message.role === 'assistant' && (
-          <div className="skill-label">
-            <span>✨</span>
-            {skillName}
-          </div>
-        )}
-
         {/* 消息内容 */}
         <div className={`bubble ${message.role} ${message.status}`}>
           {/* 用户消息：纯文本 */}

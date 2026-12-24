@@ -1,24 +1,18 @@
 import React from 'react'
-import { Card, Form, Input, Button, Upload, Avatar, message } from 'antd'
+import { Card, Form, Input, Button, Upload, Avatar } from 'antd'
 import { UserOutlined, UploadOutlined } from '@ant-design/icons'
 
 export default function ProfileSettings() {
   const [form] = Form.useForm()
 
-  const handleSave = (values: any) => {
-    console.log('保存个人资料:', values)
-    message.success('个人资料已保存')
-  }
-
   return (
     <div>
-      <h2 style={{ marginBottom: 24 }}>个人资料</h2>
+      <h2 style={{ marginBottom: 24 }}>个人资料（未接入，无法保存）</h2>
 
       <Card>
-        <Form
+        <Form disabled
           form={form}
           layout="vertical"
-          onFinish={handleSave}
           initialValues={{
             username: '',
             email: '',
@@ -30,7 +24,7 @@ export default function ProfileSettings() {
           <Form.Item label="头像">
             <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
               <Avatar size={64} icon={<UserOutlined />} />
-              <Upload>
+              <Upload disabled>
                 <Button icon={<UploadOutlined />}>上传头像</Button>
               </Upload>
             </div>
