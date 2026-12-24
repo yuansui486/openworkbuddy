@@ -1,12 +1,151 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { copyFile, mkdir, mkdtemp, rm } = require("node:fs/promises");
+const { randomUUID } = require("node:crypto");
+const { writeFile, copyFile, mkdir, mkdtemp, rm } = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { loadPlugin } = require("../../src/core/ext/plugins");
 const { McpManager } = require("../../src/agent/mcp");
 const { tools, shopHistoryMetrics } = require("./seller-tools");
+
+// Exercise the real client with a temporary, isolated authorization directory and no network.
+async function offlineGateway(root) {
+  const SellerClient = require("./seller-client");
+  const seller = new SellerClient();
+  const savedFetch = global.fetch;
+  const savedDir = process.env.PLUGIN_DATA;
+  const calls = [];
+  const sessionFile = path.join(root, "seller-session.json");
+  async function rotate() {
+    await writeFile(sessionFile, JSON.stringify({ accessToken: randomUUID(), expiresAt: Date.now() + 60000 }));
+  }
+  const conversationId = "own";
+  const rows = [
+    { conversationId, sellerLoginId: "me", sellerAliId: 11, contactAliId: 22 },
+    { conversationId: "foreign", sellerLoginId: "someone", sellerAliId: 33, contactAliId: 44 },
+  ];
+  const card = { cardTypeValue: 2, paramsMap: { productId: "8" } };
+  const solution = { name: "A", orderUrl: "omitted", discountFreight: { amount: "7", currency: "USD" }, transportTime: { minDays: 1 } };
+  const results = new Map([
+    ["rfq-aw-search", { data: { items: [{ rfqId: "ID1abc" }, { rfqId: 7 }] } }],
+    ["rfq-quote-history-search", { data: { list: [{ rfqId: 7, quoteId: 9 }] } }],
+    ["rfq-detail-search", { data: { items: [{ rfqId: 7 }] } }],
+    ["rfq-detail-search-batch", { data: { successMap: { ID1abc: {} } } }],
+    ["rfq-quote-detail", { data: { quoteId: 9 } }],
+    ["rfq-quote-detail-batch", { data: { failedMap: { 9: "unavailable" } } }],
+    ["query_recent_conversation", { data: { selfLoginId: "me", conversations: rows } }],
+    ["query_conversation_msg_timeRange", { data: { messages: [{ timestamp: 123, senderAliId: 22, cardInfo: card }] } }],
+    ["query_im_card_info", { data: { description: "card" } }],
+    ["get_buyer_basic_info", { data: JSON.stringify({ buyer_level: "L1" }) }],
+    ["query_seller_knowledge", { data: JSON.stringify({ knowledge: "policy" }) }],
+    ["subaccount_query", { data: [{ self: true, admin: false, aliId: 11 }, { admin: true, aliId: 33 }] }],
+    ["query_product_basic_info", { value: [{ prodId: 8 }] }],
+    ["query_valid_orders", { value: [] }],
+    ["query_products_by_metric_condition", { value: Array.from({ length: 501 }, (_, i) => i + 1) }],
+    ["icbu_seller_query_lg_solution", { data: { expressSolutions: Array(4).fill(solution) } }],
+    ["supplier_verification_recall", { payload: { candidates: [{ company_id: "123", extra: "omit" }] } }],
+    ["supplier_verification_detail", { payload: { res: [{ company_id: "123" }] } }],
+    ["global_hot_selling_products", { payload: { result: [{ title: "sample" }] } }],
+  ]);
+  try {
+    process.env.PLUGIN_DATA = root;
+    await rotate();
+    global.fetch = async (url, options) => {
+      const { accessToken, request } = JSON.parse(options.body);
+      if (url === "https://phoenix-gw.alibaba.com/api/auth/userinfo") {
+        return Response.json({ success: true, data: { userLevel: "freeMember" } });
+      }
+      assert.equal(url, "https://phoenix-gw.alibaba.com/api/mcp/proxy");
+      assert.equal(request.method, "tools/call");
+      const { name, arguments: args } = request.params;
+      calls.push([name, args]);
+      if (name === "diagnosis_list_recommend_products") {
+        return Response.json({ id: request.id, error: { code: -32601, message: "Unknown tool " + accessToken } });
+      }
+      if (name === "list_risk_brand_name") return new Response("denied", { status: 403 });
+      if (name === "data_advisor_shop_service_score") {
+        return Response.json({ id: request.id, result: { isError: true, content: [{ type: "text", text: "Permission denied" }] } });
+      }
+      assert.ok(results.has(name), name);
+      const business = { success: true, ...results.get(name) };
+      const structuredContent = business.payload ? { result: JSON.stringify(business) } : business;
+      const rpc = { id: request.id, result: { structuredContent } };
+      if (name === "get_buyer_basic_info") {
+        return new Response("data: " + JSON.stringify(rpc) + "\n\n", { headers: { "Content-Type": "text/event-stream" } });
+      }
+      return Response.json({ success: true, data: rpc });
+    };
+    const query = (name, args) => seller.query(name, args);
+    await assert.rejects(query("rfq_detail", { rfqId: 7 }), /rfq_search/);
+    await assert.rejects(query("supplier_verification_detail", { comp_id_list: ["123"] }), /recall/);
+    await assert.rejects(query("get_buyer_basic_info", { conversationId }), /im_conversations/);
+    await assert.rejects(query("query_valid_orders", { productId: 8, orderId: "345" }), /trade_orders/);
+    assert.equal(calls.length, 0);
+    await query("rfq_search", { searchText: "lift" });
+    await query("rfq_detail", { rfqId: 7 });
+    await query("rfq_detail_batch", { encRfqIds: ["ID1abc"] });
+    assert.deepEqual(calls.at(-1), ["rfq-detail-search-batch", { encRfqIds: ["ID1abc"] }]);
+    await assert.rejects(query("rfq_detail_batch", { rfqIds: [7, 8] }), /rfq_search/);
+    await assert.rejects(query("rfq_quote_detail", { quoteId: 7 }), /rfq_quote_history/);
+    await query("rfq_quote_history", {});
+    await query("rfq_quote_detail", { quoteId: 9 });
+    assert.ok((await query("rfq_quote_detail_batch", { quoteIds: [9] })).data.failedMap["9"]);
+    const recall = await query("supplier_verification_recall", { supplier_name: "Sample" });
+    assert.deepEqual(recall.data.candidates, [{ company_id: "123" }]);
+    assert.equal(calls.at(-1)[1].candidates_only, true);
+    await query("supplier_verification_detail", { comp_id_list: ["123"] });
+    await assert.rejects(query("supplier_verification_detail", { comp_id_list: ["123", "456"] }), /recall/);
+    results.set("supplier_verification_detail", { payload: { res: [{ comp_id: "999" }] } });
+    await assert.rejects(query("supplier_verification_detail", { comp_id_list: ["123"] }), /核对/);
+    assert.equal((await query("im_conversations", {})).data.conversations.length, 1);
+    await assert.rejects(query("get_buyer_basic_info", { conversationId: "foreign" }), /im_conversations/);
+    assert.equal((await query("get_buyer_basic_info", { conversationId, productId: 8 })).data.buyer_level, "L1");
+    assert.deepEqual(calls.at(-1), ["get_buyer_basic_info", { selfAliId: 11, contactAliId: 22, prod_id: "8" }]);
+    await assert.rejects(query("get_buyer_basic_info", { conversationId, productId: 99 }), /属于当前店铺/);
+    const range = { startTime: Date.now() - 1000, endTime: Date.now() };
+    await assert.rejects(query("im_history_range", { ...range, conversationId: "foreign" }), /im_conversations/);
+    await assert.rejects(query("query_im_card_info", { conversationId, timestamp: 123 }), /结构化卡片/);
+    await query("im_history_range", { ...range, conversationId });
+    assert.deepEqual(calls.at(-1)[1], { ...range, conversationId, domain: "icbu", selfAliId: 11 });
+    await query("query_im_card_info", { conversationId, timestamp: 123 });
+    const { aliId, baseRequest } = calls.at(-1)[1];
+    assert.equal(aliId, 11);
+    assert.equal(baseRequest.fromAliId, 22);
+    assert.equal(baseRequest.toAliId, 11);
+    assert.equal(baseRequest.useAgentDescription, true);
+    await query("query_seller_knowledge", { query: "MOQ?" });
+    assert.deepEqual(calls.at(-1)[1], { query: "MOQ?", selfAliId: 11 });
+    await assert.rejects(query("account_reply_diagnosis", { queryDate: "2025-01-01" }), /仅登录主账号/);
+    await assert.rejects(query("query_valid_orders", { productId: 99 }), /属于当前店铺/);
+    await query("query_valid_orders", { productId: 8 });
+    assert.deepEqual(calls.at(-1)[1], { query: { prodId: 8 } });
+    const before = calls.length;
+    const condition = { metric: "PB", conditionType: "THRESHOLD_GAP", gap: 0, targetLevel: "GREAT" };
+    assert.equal((await query("products_by_metric", condition)).value.length, 500);
+    assert.deepEqual(calls.slice(before), [["query_products_by_metric_condition", { query: condition }]]);
+    const routes = await query("logistics_solutions", { destinationCountryCode: "US", packageWeight: 1.2 });
+    assert.equal(routes.data.expressSolutions.length, 3);
+    assert.equal(routes.data.expressSolutions[0].discountFreight.currency, "USD");
+    assert.ok(!JSON.stringify(routes).includes("orderUrl"));
+    assert.equal(calls.at(-1)[1].querySolutionDTO.originCountryCode, "CN");
+    assert.deepEqual((await query("global_hot_selling_products", { query: "lift" })).data, [{ title: "sample" }]);
+    await assert.rejects(query("recommended_products", {}), error =>
+      error.code === "TOOL_UNAVAILABLE" && /Unknown tool \[REDACTED\]/.test(error.message));
+    await assert.rejects(query("list_risk_brand_name", { catIdList: [1] }), /TOOL_UNAVAILABLE/);
+    await assert.rejects(query("shop_service_score", { statDate: "2025-01-01" }), /TOOL_UNAVAILABLE/);
+    await rotate();
+    await assert.rejects(query("get_buyer_basic_info", { conversationId }), /im_conversations/);
+    await assert.rejects(query("rfq_quote_detail", { quoteId: 9 }), /rfq_quote_history/);
+    await assert.rejects(query("rfq_detail", { rfqId: 7 }), /rfq_search/);
+    await assert.rejects(query("supplier_verification_detail", { comp_id_list: ["123"] }), /recall/);
+    console.log("离线网关契约、归属、换号隔离、结果裁剪和不可用错误检查通过");
+  } finally {
+    global.fetch = savedFetch;
+    if (savedDir === undefined) delete process.env.PLUGIN_DATA;
+    else process.env.PLUGIN_DATA = savedDir;
+  }
+}
 
 async function run() {
   const live = process.argv.includes("--live");
@@ -22,7 +161,8 @@ async function run() {
     assert.equal(plugin.mcpServers.length, 1);
     const cfg = plugin.mcpServers[0];
     if (live) {
-      await manager.startAll([cfg]);
+      const env = process.env.PLUGIN_DATA ? { ...cfg.env, PLUGIN_DATA: process.env.PLUGIN_DATA } : cfg.env;
+      await manager.startAll([{ ...cfg, env }]);
     } else {
       const isolatedPlugin = path.join(root, "plugin");
       await mkdir(isolatedPlugin);
@@ -37,11 +177,24 @@ async function run() {
     const prefix = "mcp__" + cfg.name + "__";
     const definitions = manager.toolDefs();
     assert.deepEqual(definitions.map((item) => item.name), tools.map(({ definition }) => prefix + definition.name));
+    const Plugin = require("./index");
+    assert.deepEqual(new Plugin({}).capabilities, tools.map(tool => tool.definition.name));
+    const upstream = new Set(tools.map(tool => tool.upstream));
+    for (const name of [
+      "rfq-detail-search", "rfq-quote-detail", "rfq-detail-search-batch", "rfq-quote-detail-batch",
+      "get_buyer_basic_info", "query_seller_knowledge", "supplier_verification_recall", "supplier_verification_detail",
+      "query_seller_chat_quality_check_detail", "query_seller_acct_dim_diag_data", "query_im_card_info",
+      "query_conversation_msg_timeRange", "query_products_by_metric_condition", "diagnosis_list_recommend_products",
+      "list_risk_brand_name", "query_valid_orders", "icbu_seller_query_lg_solution", "data_advisor_industry_buyer_channel",
+      "data_advisor_industry_crowd_insight", "data_advisor_shop_flow_profile", "data_advisor_shop_service_score",
+      "global_hot_selling_products",
+    ]) assert.ok(upstream.has(name), name);
     assert.ok(definitions.every((item) => /^[\w-]{1,64}$/.test(item.name)));
     assert.deepEqual(definitions.map((item) => item.input_schema), tools.map(({ definition }) => definition.inputSchema));
     for (const definition of manager.clients.get(cfg.name).tools) {
       assert.match(definition.title, /[\u4e00-\u9fff]/, definition.name);
       assert.equal(definition.inputSchema.additionalProperties, false, definition.name);
+      assert.equal(definition.annotations.idempotentHint, true, definition.name);
       assert.equal(definition.annotations.readOnlyHint, true, definition.name);
       assert.equal(definition.annotations.destructiveHint, false, definition.name);
     }
@@ -86,12 +239,43 @@ async function run() {
     await rejects("product_tariff_estimate", { productId: 1, originCountryCode: "cn", destinationCountryCode: "US" },
       /无效查询参数 originCountryCode/);
     await rejects("rfq_search", { countryCode: "US" }, /关键词或类目 ID/);
+    await rejects("bgcheck_judge", {}, /不提供/);
+    await rejects("rfq_search", { searchText: "lift", gmtOpenFrom: "2025-02-29 00:00:00" }, /日期/);
+    await rejects("rfq_detail", {}, /一种/);
+    await rejects("rfq_quote_detail", { rfqId: 1, quoteId: 2 }, /一种/);
+    await rejects("rfq_detail", { rfqUrl: "https://example.com" }, /不受支持/);
+    await rejects("rfq_detail_batch", { rfqIds: Array.from({ length: 21 }, (_, i) => i + 1) }, /无效/);
+    await rejects("rfq_quote_detail_batch", { quoteIds: Array.from({ length: 11 }, (_, i) => i + 1) }, /无效/);
+    await rejects("rfq_detail_batch", { encRfqIds: ["plain"] }, /无效/);
+    await rejects("rfq_quote_detail_batch", { quoteIds: [1, 1] }, /无效/);
+    await rejects("get_buyer_basic_info", {}, /缺少查询参数 conversationId/);
+    await rejects("get_buyer_basic_info", { conversationId: "x", contactAliId: 1 }, /不受支持/);
+    await rejects("query_seller_knowledge", { selfAliId: 3, query: "x" }, /不受支持/);
+    await rejects("supplier_verification_recall", { supplier_name: "x", top_k: 101 }, /无效/);
+    await rejects("supplier_verification_detail", { comp_id_list: [] }, /无效/);
+    await rejects("query_im_card_info", { conversationId: "x", timestamp: 1, baseRequest: {} }, /不受支持/);
+    await rejects("im_history_range", { conversationId: "x", startTime: 123, endTime: 456 }, /最近 30 天/);
+    await rejects("account_reply_diagnosis", { queryDate: "2025-01-01", aliId: 1 }, /不受支持/);
+    await rejects("chat_quality_detail", { queryDate: "2999-01-01" }, /前两天/);
+    const rangeArgs = { metric: "FB", conditionType: "RANGE", compareType: "BETWEEN", compareValue: 2 };
+    await rejects("products_by_metric", rangeArgs, /BETWEEN/);
+    await rejects("products_by_metric", { ...rangeArgs, compareValueUpper: 1 }, /BETWEEN/);
+    await rejects("products_by_metric", { ...rangeArgs, conditionType: "THRESHOLD_GAP", gap: 2 }, /THRESHOLD_GAP/);
+    await rejects("list_risk_brand_name", { catIdList: [1, "2"] }, /无效/);
+    await rejects("query_valid_orders", { orderId: "1" }, /缺少查询参数 productId/);
+    await rejects("logistics_solutions", { destinationCountryCode: "US", packageWeight: 0 }, /无效/);
+    await rejects("industry_buyer_channel", {}, /缺少查询参数 cateId/);
+    await rejects("industry_crowd_insight", { nd: "1m", statDate: "2026-01-02" }, /月/);
+    await rejects("shop_flow_profile", { startDate: "2026-01-01", endDate: "2026-01-02", indexName: "unknown" }, /无效/);
+    await rejects("shop_service_score", { statDate: "2026-02-30" }, /日期无效/);
+    await rejects("global_hot_selling_products", { query: "lift", platform: "other" }, /无效/);
     console.log("MCP 注册、Schema 与只读限制检查通过（" + definitions.length + " 个工具）");
 
     if (!live) {
       await rejects("shop_categories", {}, /找不到本机国际站卖家授权文件/);
       await rejects("shop_data_snapshot", {}, /找不到本机国际站卖家授权文件/);
       console.log("隔离环境中的缺失授权检查通过");
+      await offlineGateway(root);
       return;
     }
     const checked = new Set();
@@ -218,6 +402,27 @@ async function run() {
       ["logistics_orders", { pageSize: 1 }],
     ];
     const marketCategory = category ?? cateId;
+    queries.push(
+      ["chat_quality_detail", { queryDate: day(-2) }],
+      ["account_reply_diagnosis", { queryDate: day(-2) }],
+      ["query_seller_knowledge", { query: "What is the minimum order quantity?" }],
+      ["products_by_metric", { conditionType: "RANGE", metric: "DUV", compareType: "LE", compareValue: 1 }],
+      ["recommended_products", {}],
+      ["logistics_solutions", { packageWeight: 1, destinationCountryCode: "US" }],
+      ["industry_crowd_insight", { industryId: String(marketCategory ?? "TOTAL") }],
+      ["shop_flow_profile", { startDate: day(-8), endDate: day(-2), indexName: "channel_total" }],
+      ["shop_service_score", { statDate: day(-2) }],
+      ["global_hot_selling_products", { query: "scissor lift" }],
+    );
+    if (marketCategory) queries.push(["industry_buyer_channel", { cateId: marketCategory }],
+      ["list_risk_brand_name", { catIdList: [marketCategory] }]);
+    else skip(["industry_buyer_channel", "list_risk_brand_name"], "未取得类目 ID");
+    if (productId) queries.push(["query_valid_orders", { productId }]);
+    else skip(["query_valid_orders"], "缺少本店商品 ID");
+    const suppliers = await query("supplier_verification_recall", { supplier_name: "Qingdao Etrip Smart Home", top_k: 1 });
+    if (suppliers.candidates.length) {
+      queries.push(["supplier_verification_detail", { comp_id_list: [suppliers.candidates[0].company_id] }]);
+    } else skip(["supplier_verification_detail"], "未返回供应商候选");
     const diagnosis = await query("shop_diagnosis", {});
     assertExcludedFields(diagnosis, ["actionUrl", "planId", "receipt", "encryptedReportId"], "shop_diagnosis");
     if (diagnosis?.aiSalesWeekDiagnoseList != null) assert.ok(Array.isArray(diagnosis.aiSalesWeekDiagnoseList));
@@ -294,8 +499,23 @@ async function run() {
     else skip(["product_detail", "product_score", "product_violations", "product_workbench_metrics", "product_requirements"], "商品指标未返回可用商品 ID");
     if (productName) queries.push(["product_search", { productName }]);
     else skip(["product_search"], "商品指标未返回可用商品名称");
-    if (listedConversation) queries.push(["im_history", { conversationId: listedConversation.conversationId, count: 1 }]);
-    else skip(["im_history"], "当前账号没有可用卖家会话 ID");
+    const rfq = rfqs.items.find(row => positiveId(row.rfqId) || /^ID1/.test(row.rfqId));
+    if (rfq) {
+      const numeric = positiveId(rfq.rfqId);
+      const single = numeric ? { rfqId: numeric } : { encRfqId: rfq.rfqId };
+      const batch = numeric ? { rfqIds: [numeric] } : { encRfqIds: [rfq.rfqId] };
+      queries.push(["rfq_detail", single], ["rfq_detail_batch", batch], ["rfq_quote_detail", single], ["rfq_quote_detail_batch", batch]);
+    } else skip(["rfq_detail", "rfq_detail_batch", "rfq_quote_detail", "rfq_quote_detail_batch"], "未返回 RFQ ID");
+    if (listedConversation) {
+      const { conversationId } = listedConversation;
+      const history = await query("im_history", { conversationId, count: 10 });
+      const card = history.messages?.find(row => row.cardInfo || row.baseRequest);
+      if (card) queries.push(["query_im_card_info", { conversationId, timestamp: Number(card.timestamp) }]);
+      else skip(["query_im_card_info"], "会话历史未返回结构化卡片参数");
+      queries.push(["im_history_range", { conversationId, startTime: Date.now() - 7 * 86400000, endTime: Date.now() }]);
+      if (listedConversation.contactAliId) queries.push(["get_buyer_basic_info", { conversationId }]);
+      else skip(["get_buyer_basic_info"], "会话未提供买家 ID");
+    } else skip(["im_history", "im_history_range", "query_im_card_info", "get_buyer_basic_info"], "当前账号没有可用卖家会话 ID");
 
     const trades = await query("trade_orders", { limit: 1 });
     assert.ok(Array.isArray(trades?.tradeList) && trades.tradeList.length <= 1, "trade_orders 应返回至多一条交易");
@@ -323,6 +543,14 @@ async function run() {
             assert.ok(["shop_uv", "fb_mc_uv", "fb_uv", "visitor_to_fb_rate"].includes(metric));
             assert.ok(rows.every((row) => row.statDate >= args.startDate && row.statDate <= args.endDate));
           }
+        }
+        if (name === "logistics_solutions") {
+          assert.ok(data.expressSolutions.length <= 3);
+          assertExcludedFields(data, ["orderUrl", "solutionChargeId"], name);
+        }
+        if (name === "products_by_metric") assert.ok(Array.isArray(data) && data.length <= 500);
+        if (name === "rfq_detail_batch" || name === "rfq_quote_detail_batch") {
+          console.log(name, "明细成功数", Object.keys(data.successMap ?? {}).length, "失败数", Object.keys(data.failedMap ?? {}).length);
         }
         if (Array.isArray(data)) reportRows(name, data);
         else console.log("真实查询业务成功 " + name + (data == null ? "（未返回样本）" : ""));

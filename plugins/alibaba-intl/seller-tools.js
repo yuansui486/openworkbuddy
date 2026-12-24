@@ -62,7 +62,18 @@ function query(name, title, upstream, description, properties, required, wrapper
   };
 }
 
-// Each entry was reviewed against the catalog and returned business success on freeMember.
+const list = (items, maxItems) => ({ type: "array", items, minItems: 1, maxItems, uniqueItems: true });
+const rfqId = int("rfq_search 或 rfq_quote_history 返回的数字 RFQ ID");
+const encRfqId = text("搜索返回的 ID1 开头的密文 rfqId，原样传入", { pattern: "^ID1\\S+$", maxLength: 1024 });
+const quoteId = int("rfq_quote_history 返回的数字报价 ID");
+const language = choice("详情语言", "zh", "en");
+const conversationId = text("本次 im_conversations 返回的本人卖家会话 ID", { maxLength: 256 });
+const queryDate = date("查询日期，最晚为北京时间前两天");
+const numericId = text("平台返回的数字 ID 字符串", { pattern: "^[1-9][0-9]*$", maxLength: 32 });
+const amount = (description, minimum = 0) => ({ type: "number", minimum, maximum: Number.MAX_SAFE_INTEGER, description });
+const zipCode = text("邮编", { pattern: "^[A-Za-z0-9 -]+$", maxLength: 20 });
+
+// Only explicitly reviewed read-only operations belong here. Availability varies by account.
 const tools = [
   query("shop_diagnosis", "店铺经营诊断", "store_diagnose_brief", "读取平台现有的本店经营诊断、各期指标及文字建议。近七日与历周可能重叠。", {}, [], "qry"),
   query("shop_star_rating", "商家星级与门槛", "icbu-starrating-cgs-pc-page-data-open", "查询本店最新评定星级、分赛道预测星级、能力、门槛与降星预警。按返回的 statDate 报告。",
@@ -217,6 +228,7 @@ const tools = [
   query("rfq_search", "采购需求搜索", "rfq-aw-search", "查询卖家可见的采购需求。英文关键词、类目 ID 至少提供一项，可筛选国家、最低采购量和仍有报价名额的需求。",
     {
       searchText: text("英文搜索词"), cateId,
+      gmtOpenFrom: dateTime("开放开始时间，北京时间"), gmtOpenTo: dateTime("开放结束时间，北京时间"),
       countryCode: text("采购国家的两位大写代码", { pattern: "^[A-Z]{2}$", maxLength: 2 }),
       quantityMin: int("最低采购数量，结果按每条 RFQ 自己的采购单位解释"),
       excludeQuoReached: { type: "boolean", description: "仅返回仍有报价名额的 RFQ" },
@@ -226,6 +238,71 @@ const tools = [
     { currentPage: page, pageSize, gmtCreateFrom: dateTime("创建起始时间，北京时间"), gmtCreateTo: dateTime("创建截止时间，北京时间") },
     [], undefined, { currentPage: 1, pageSize: 10 }),
   query("rfq_quote_rights", "报价权益", "rfq-quote-rights-detail", "查询本账号的 RFQ 报价权益余额及使用情况。"),
+  query("rfq_detail", "采购需求详情", "rfq-detail-search", "仅使用本次搜索或历史报价中的 RFQ ID，数字与密文二选一。",
+    { rfqId, encRfqId, language }),
+  query("rfq_detail_batch", "批量采购需求详情", "rfq-detail-search-batch", "仅用本次搜索或历史报价中的 RFQ ID，一种标识，最多 20 条。",
+    { rfqIds: list(rfqId, 20), encRfqIds: list(encRfqId, 20), language }),
+  query("rfq_quote_detail", "本人报价明细", "rfq-quote-detail", "本次搜索或报价历史中的 RFQ ID、密文 ID 或历史报价 ID 三选一。",
+    { rfqId, encRfqId, quoteId }),
+  query("rfq_quote_detail_batch", "批量本人报价明细", "rfq-quote-detail-batch", "一次仅一种来源 ID，最多 10 条。分别检查 successMap 与 failedMap。",
+    { rfqIds: list(rfqId, 10), encRfqIds: list(encRfqId, 10), quoteIds: list(quoteId, 10) }),
+  query("get_buyer_basic_info", "会话买家基础信息", "get_buyer_basic_info", "从本人卖家会话确定双方身份，查询买家层级、国家、标签和浏览证据。可指定本店商品。",
+    { conversationId, productId }, ["conversationId"]),
+  query("query_seller_knowledge", "本店客服知识库", "query_seller_knowledge", "按买家问题查询本人的店铺政策、包装等知识，可关联本店商品。",
+    { query: text("买家的具体问题", { maxLength: 1000 }), productId }, ["query"]),
+  query("supplier_verification_recall", "查找供应商候选", "supplier_verification_recall", "先按完整企业名或国际站店铺网址查候选，确认主体后再查核验详情。",
+    { supplier_name: text("完整企业名称或国际站店铺网址", { maxLength: 512 }), top_k: int("候选数，默认 10", 1, 100) },
+    ["supplier_name"], undefined, { candidates_only: true, top_k: 10 }),
+  query("supplier_verification_detail", "供应商核验详情", "supplier_verification_detail", "仅可查询本次 supplier_verification_recall 返回的候选 company_id。",
+    { comp_id_list: list(numericId, 100) }, ["comp_id_list"]),
+  query("chat_quality_detail", "聊天质检明细", "query_seller_chat_quality_check_detail", "查本店聊天离线质检明细，包括重复、过短及超时回复。",
+    { queryDate }, ["queryDate"]),
+  query("account_reply_diagnosis", "主账号客服诊断", "query_seller_acct_dim_diag_data", "仅当前登录主账号可查。子账号请用 shop_reply_benchmark。",
+    { queryDate, buyerType: int("0 全部，1 为 L1+", 0, 1), dateType: int("0 按日，1 按月", 0, 1) },
+    ["queryDate"], undefined, { buyerType: 0, dateType: 0 }),
+  query("im_history_range", "按时段查卖家会话", "query_conversation_msg_timeRange", "仅可查询本人卖家会话最近 30 天的消息，起止时间为 Unix 毫秒。",
+    { conversationId, startTime: int("起始毫秒"), endTime: int("结束毫秒") }, ["conversationId", "startTime", "endTime"]),
+  query("query_im_card_info", "会话卡片描述", "query_im_card_info", "仅使用 im_history 或 im_history_range 返回的结构化卡片记录。已解析为文本的消息直接阅读原文。",
+    { conversationId, timestamp: int("卡片消息的毫秒时间戳") }, ["conversationId", "timestamp"]),
+  query("products_by_metric", "单指标圈选商品", "query_products_by_metric_condition", "本店最多 500 个候选。RANGE 传 compareType 和 compareValue，BETWEEN 加 compareValueUpper。THRESHOLD_GAP 传 targetLevel 和 gap。",
+    {
+      metric: choice("DUV 近30天访客，FB 近90天询盘人数，PB 近90天支付买家", "DUV", "FB", "PB"),
+      currentLevel: choice("当前层级", "GREAT", "SUPER", "POTENTIAL", "NORMAL", "LOW_QUALITY"),
+      conditionType: choice("范围或目标差距", "RANGE", "THRESHOLD_GAP"),
+      compareType: choice("比较方式", "GE", "LE", "EQ", "BETWEEN"),
+      compareValue: amount("比较值或下界", -Number.MAX_SAFE_INTEGER), compareValueUpper: amount("上界", -Number.MAX_SAFE_INTEGER),
+      targetLevel: choice("目标层级", "GREAT", "SUPER"), gap: amount("差距上限"),
+    }, ["metric", "conditionType"], "query"),
+  query("recommended_products", "推荐优化商品", "diagnosis_list_recommend_products", "查询本店商品诊断的推荐优化品。"),
+  query("list_risk_brand_name", "按类目查询风险品牌词", "list_risk_brand_name", "按指定类目批量查风险词，用于人工排查。",
+    { catIdList: list(cateId, 20) }, ["catIdList"]),
+  query("query_valid_orders", "本店商品订单统计有效性", "query_valid_orders", "查询本店商品订单能否计入近90天支付买家数。省略订单时查商品近500天支付记录。",
+    { productId, orderId: numericId }, ["productId"], "query"),
+  query("logistics_solutions", "物流线路与运费", "icbu_seller_query_lg_solution", "按包裹重量和目的国查最多三条推荐线路、折扣运费和工作日时效。核实平台计量单位。",
+    {
+      destinationCountryCode: countryCode, originCountryCode: countryCode, originZipCode: zipCode, destinationZipCode: zipCode,
+      packageWeight: amount("包裹重量", Number.MIN_VALUE), quantity: int("包裹数"),
+      packageLength: amount("长度", Number.MIN_VALUE), packageWidth: amount("宽度", Number.MIN_VALUE),
+      packageHeight: amount("高度", Number.MIN_VALUE),
+    }, ["destinationCountryCode", "packageWeight"], "querySolutionDTO", { originCountryCode: "CN", quantity: 1 }),
+  query("industry_buyer_channel", "行业买家渠道偏好", "data_advisor_industry_buyer_channel", "查询类目买家对搜索、推荐等渠道的偏好。",
+    { cateId, terminalType, nd: choice("窗口", "7d", "30d", "90d"), prodAction: choice("访问、询盘或交易", "visit", "fb", "trd") },
+    ["cateId"], "industryPortraitQueryParam", { indexName: "channel_total", nd: "30d", prodAction: "visit", terminalType: "TOTAL" }),
+  query("industry_crowd_insight", "行业人群洞察", "data_advisor_industry_crowd_insight", "查询行业偏好与热词。30d 默认前天，1m 传月初。",
+    { industryId: text("行业 ID 或 TOTAL", { pattern: "^(TOTAL|[1-9][0-9]*)$", maxLength: 32 }), terminalType,
+      nd: choice("近30天或自然月", "30d", "1m"), statDate: date("统计日") },
+    [], "crowdInsightQueryParam", { nd: "30d", industryId: "TOTAL", terminalType: "TOTAL" }),
+  query("shop_flow_profile", "本店流量画像", "data_advisor_shop_flow_profile", "按日期、来源和终端查询本店地域、类目或渠道偏好。",
+    { startDate, endDate, terminalType, indexName: choice("偏好类型", "visitor_country", "cate_total", "channel_total"),
+      sourceType: choice("流量来源", "total_traffic", "search_traffic", "scenario_traffic", "interaction_traffic", "increase_traffic") },
+    ["startDate", "endDate", "indexName"], "flowProfileQueryParam", { sourceType: "total_traffic", terminalType: "TOTAL" }),
+  query("shop_service_score", "店铺服务评分", "data_advisor_shop_service_score", "查询店铺与行业优秀商家的服务评分，区分总体和 L1+。",
+    { statDate: date("统计日") }, ["statDate"]),
+  query("global_hot_selling_products", "跨平台热销样本", "global_hot_selling_products", "按关键词和市场查询指定平台热销样本，默认美国 Amazon 销量排序。",
+    { query: text("搜索关键词", { maxLength: 200 }), region: countryCode,
+      platform: choice("平台", "amazon", "1688", "alibaba", "aliexpress", "temu", "shein", "shopee", "walmart", "ebay"),
+      sorting_rule: choice("排序", "sales", "price") },
+    ["query"], undefined, { type: "hot_selling", region: "US", platform: "amazon", sorting_rule: "sales" }),
   query("shop_violations", "店铺违规记录", "query_shop_violation_result", "查询本店违规记录及扣分情况。",
     { limit: pageSize, violationType: text("违规类型") }, [], undefined, { limit: 10 }),
   query("product_violations", "商品违规记录", "query_product_punish_result", "查询本店指定商品的违规和处置记录。",
@@ -254,6 +331,13 @@ function validateInput(input, schema) {
     const field = schema.properties[key];
     let valid;
     switch (field.type) {
+      case "array":
+        valid = Array.isArray(value) && value.length >= field.minItems && value.length <= field.maxItems
+          && new Set(value).size === value.length;
+        if (valid) {
+          for (const item of value) validateInput({ [key]: item }, object({ [key]: field.items }));
+        }
+        break;
       case "string":
         valid = typeof value === "string" && value.trim().length >= field.minLength
           && (field.maxLength === undefined || value.length <= field.maxLength);
