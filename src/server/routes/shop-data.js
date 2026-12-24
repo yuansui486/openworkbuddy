@@ -5,39 +5,51 @@
 
 const express = require("express");
 const { explicitOf } = require("../../core/ext/mcp-policy");
+const { collectionError, reportDays } = require("../../domains/shop-data");
 
 const sellerServer = "alibaba-international__seller";
 
 /**
- * @param {{
+ * @typedef {{
  *   getManager: () => import("../../agent/mcp").McpManager,
  *   waitReady?: () => Promise<unknown>,
  *   readPolicy?: () => unknown
- * }} options
+ * }} SellerOptions
  */
-function createSellerCollector({ getManager, waitReady, readPolicy }) {
+
+/** @param {string} message */
+const configurationError = message => Object.assign(new Error(message), { retryable: false });
+
+/** @param {SellerOptions} options @param {string} name @param {object} args @param {boolean} [manual] */
+async function sellerQuery({ getManager, waitReady, readPolicy }, name, args, manual = false) {
+  await waitReady?.();
+  const manager = getManager();
+  const client = manager.clients.get(sellerServer);
+  if (client?.plugin !== "alibaba-international" || manager.disabled.has(sellerServer)) {
+    throw configurationError("请在插件和连接器中启用阿里巴巴国际站卖家插件。");
+  }
+  const policy = readPolicy?.();
+  for (const tool of name === "shop_data_snapshot" ? [name, "shop_summary"] : [name]) {
+    const setting = explicitOf(policy, sellerServer, tool);
+    if (setting === "deny") throw configurationError("店铺经营查询已在连接器权限中停用。");
+    if (!manual && setting === "ask") throw configurationError("此查询设置为逐次确认，不能自动执行。");
+  }
+  if (!client.tools.some(tool => tool.name === name)) {
+    throw configurationError("当前连接器没有此查询工具，请更新国际站插件并重新连接。");
+  }
+  const result = await manager.call("mcp__" + sellerServer + "__" + name, args);
+  if (result.isError) throw new Error(result.content);
+  try { return JSON.parse(result.content); }
+  catch { throw new Error("国际站插件返回的查询结果不是有效的 JSON。"); }
+}
+
+/** @param {SellerOptions} options */
+function createSellerCollector(options) {
   /** @param {{ expectedShopId?: string | null }} [options] */
   return async ({ expectedShopId = null } = {}) => {
-    await waitReady?.();
-    const manager = getManager();
-    const client = manager.clients.get(sellerServer);
-    if (client?.plugin !== "alibaba-international" || manager.disabled.has(sellerServer)) {
-      throw new Error("请在插件和连接器中启用阿里巴巴国际站卖家插件。");
-    }
-    const policy = readPolicy?.();
-    for (const tool of ["shop_data_snapshot", "shop_summary"]) {
-      const setting = explicitOf(policy, sellerServer, tool);
-      if (setting === "deny") throw new Error("店铺经营查询已在连接器权限中停用。");
-      if (expectedShopId && setting === "ask") throw new Error("此查询设置为逐次确认，请在店铺数据页手动采集。");
-    }
-    if (!client.tools.some(tool => tool.name === "shop_data_snapshot")) {
-      throw new Error("当前连接器没有经营历史工具，请更新国际站插件并重新连接。");
-    }
-    const result = await manager.call("mcp__" + sellerServer + "__shop_data_snapshot", expectedShopId ? { expectedShopId } : {});
-    if (result.isError) throw new Error(result.content);
-    const data = JSON.parse(result.content);
-    const coverage = data.coverage;
-    if (!Array.isArray(data.metrics) || !data.metrics.length || !Array.isArray(data.history) ||
+    const data = await sellerQuery(options, "shop_data_snapshot", expectedShopId ? { expectedShopId } : {}, !expectedShopId);
+    const coverage = data?.coverage;
+    if (!Array.isArray(data?.metrics) || !data.metrics.length || !Array.isArray(data.history) ||
         !Number.isInteger(coverage?.expectedDays) || !Number.isInteger(coverage?.availableDays) ||
         coverage.availableDays !== data.history.length || coverage.expectedDays < coverage.availableDays) {
       throw new Error("国际站插件返回的指标或日期覆盖信息不完整，请更新插件后重试。");
@@ -50,6 +62,38 @@ function createSellerCollector({ getManager, waitReady, readPolicy }) {
   };
 }
 
+// 这四个工具只能查当前授权店铺，不接受 shopId。先用插件支持的快照校验身份，结果不写日报。
+/** @param {SellerOptions} options @param {string | undefined} shopId */
+async function readInsights(options, shopId) {
+  const days = reportDays(new Date());
+  const queries = {
+    shop_diagnosis: {},
+    shop_star_rating: {},
+    shop_violations: { limit: 10 },
+    shop_search_channel_trend: { startDate: days[0], endDate: days.at(-1) },
+  };
+  try {
+    if (!shopId) throw new Error("请先手动采集，确认当前店铺。");
+    const snapshot = await sellerQuery(options, "shop_data_snapshot", { expectedShopId: shopId });
+    if (snapshot?.shop?.id !== shopId) throw new Error("当前授权店铺与所选店铺不一致。");
+  } catch (error) {
+    const failure = collectionError(error);
+    return { shopId: shopId ?? null, data: {}, errors: [{ tool: "shop_data_snapshot", ...failure }], authExpired: failure.authExpired };
+  }
+  const results = await Promise.all(Object.entries(queries).map(async ([tool, args]) => {
+    try {
+      const result = await sellerQuery(options, tool, args);
+      if (result?.success !== true) throw new Error("国际站未返回可确认的查询结果。");
+      return { tool, data: result.data ?? result.value ?? null };
+    } catch (error) {
+      return { tool, data: null, error: { tool, ...collectionError(error) } };
+    }
+  }));
+  const errors = results.flatMap(item => item.error ? [item.error] : []);
+  const data = Object.fromEntries(results.map(item => [item.tool, item.data]));
+  return { shopId, data, errors, authExpired: errors.some(error => error.authExpired) };
+}
+
 /** @typedef {ReturnType<import("../../domains/shop-data").createShopDataService>} ShopDataService */
 /** @param {Awaited<ReturnType<ShopDataService["getState"]>>} state */
 const shopDataView = state => ({
@@ -58,8 +102,8 @@ const shopDataView = state => ({
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 });
 
-/** @param {{getService: () => ShopDataService, isPlatformOwner: (req: express.Request) => boolean}} deps */
-function createShopDataRouter({ getService, isPlatformOwner }) {
+/** @param {{getService: () => ShopDataService, isPlatformOwner: (req: express.Request) => boolean, seller?: SellerOptions}} deps */
+function createShopDataRouter({ getService, isPlatformOwner, seller }) {
   const router = express.Router();
   router.use("/api/shop-data", (req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -68,6 +112,13 @@ function createShopDataRouter({ getService, isPlatformOwner }) {
   });
   router.get("/api/shop-data", async (_req, res, next) => {
     try { res.json(shopDataView(await getService().getState())); } catch (e) { next(e); }
+  });
+  router.get("/api/shop-data/insights", async (_req, res, next) => {
+    if (!seller) return res.status(503).json({ error: "未配置卖家连接器。" });
+    try {
+      const { shop } = await getService().getState();
+      res.json(await readInsights(seller, shop?.id));
+    } catch (e) { next(e); }
   });
   router.post("/api/shop-data/collect", async (req, res, next) => {
     if (Object.keys(req.body || {}).length) return res.status(400).json({ error: "手动采集仅使用当前登录店铺。" });
