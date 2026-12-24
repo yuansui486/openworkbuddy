@@ -6,7 +6,8 @@
 /** @typedef {{key:string,label:string,unit:string}} ShopMetric */
 /** @typedef {{date:string,source:string,values:Record<string,number|string|null>}} ShopDay */
 /** @typedef {{startedAt:string,finishedAt?:string|null,status:string,trigger:string,message?:string,coverage?:{availableDays:number,expectedDays:number,missingDates:string[],ignoredRows:number}}} ShopRun */
-/** @typedef {{platform:string,shop:{id:string,name?:string}|null,metrics:ShopMetric[],history:ShopDay[],runs:ShopRun[],lastRun:ShopRun|null,running:boolean,schedule:{enabled:boolean,time:string,shopId?:string|null},timeZone:string}} ShopData */
+/** @typedef {{lastCollectedAt?:string|null,lastRunStatus?:"success"|"failure"|"running"|"none",lastRunError?:string|null,nextRunAt?:string|null,missingDays?:string[],dataAsOf?:string|null,authExpired?:boolean}} ShopSummary */
+/** @typedef {ShopSummary & {platform:string,shop:{id:string,name?:string}|null,metrics:ShopMetric[],history:ShopDay[],runs:ShopRun[],lastRun:ShopRun|null,running:boolean,schedule:{enabled:boolean,time:string,shopId?:string|null},timeZone:string}} ShopData */
 
 /** @param {string} value */
 function shopDataEscape(value) {
@@ -20,8 +21,34 @@ function shopDataSource(source) {
 }
 
 const shopDataNumbers = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 6 });
-const shopDataRunLabels = { success: "采集成功", ok: "采集成功", partial: "部分成功", empty: "未采集到数据", error: "采集失败", failed: "采集失败", running: "正在采集", interrupted: "采集中断" };
+const shopDataRunLabels = { none: "尚未运行", success: "采集成功", ok: "采集成功", partial: "部分成功", empty: "未采集到数据", error: "采集失败", failure: "采集失败", failed: "采集失败", running: "正在采集", interrupted: "采集中断" };
 const shopDataTriggers = { manual: "手动采集", scheduled: "每日采集", schedule: "每日采集" };
+
+/** @param {ShopData} data */
+function shopDataStatus(data) {
+  if (data.running || data.lastRunStatus === "running") return "running";
+  // 汇总字段只有四种状态，保留采集记录里更具体的部分成功和空结果。
+  const detail = data.lastRun?.status;
+  if (detail === "partial" || detail === "empty") return detail;
+  return data.lastRunStatus || detail || "none";
+}
+
+/** @param {string} status */
+function shopDataFailed(status) {
+  return ["failure", "error", "failed", "interrupted"].includes(status);
+}
+
+/** @param {string} message */
+function shopDataNeedsAuth(message) {
+  return /\b401\b|unauthori[sz]ed|ACCIO_LOCAL_AUTH|未授权|未登录|授权文件|授权缺少|(?:授权|登录|会话|凭证|token|session).{0,12}(?:过期|失效|无效|expired|invalid)/i.test(message);
+}
+
+const shopDataTasks = [
+  ["今天要处理什么", "查店铺诊断和星级预警，按紧急程度列出今天的异常、依据和建议行动。"],
+  ["找可报价 RFQ", "按本店经营类目查仍有报价名额的 RFQ，核对报价历史和权益，列出匹配理由与截止时间。"],
+  ["检查问题商品", "查零效果、低评分和违规商品，按商品 ID 汇总原因及优化建议。"],
+  ["待回复与待付款跟进", "结合近期会话上下文确认待回复事项，查询待付款订单，分别列出跟进优先级和建议。"],
+];
 
 /** @param {string|null} [value] @param {string} [timeZone] */
 function shopDataTime(value, timeZone) {
@@ -112,17 +139,27 @@ function shopDataRuns(runs, timeZone) {
 async function requestShopData(path = "", options) {
   const response = await fetch("/api/shop-data" + path, options);
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new Error(data?.error || "请求失败（" + response.status + "）");
+  if (!response.ok || data?.error || data?.ok === false || !Array.isArray(data?.history)
+      || !Array.isArray(data.metrics) || !Array.isArray(data.runs) || !data.schedule) {
+    const reason = data?.error?.message || data?.error || data?.lastRunError || data?.lastRun?.message || data?.message;
+    throw Object.assign(new Error(reason || (response.ok ? "店铺数据格式无效" : "HTTP " + response.status)), {
+      authExpired: response.status === 401 || data?.authExpired === true,
+    });
+  }
   return data;
 }
 
 function renderShopDataPage() {
   const page = document.getElementById("assist-page");
-  if (page) mountShopDataPage(page);
+  if (page) mountShopDataPage(page, prompt => {
+    setUseTag(null);
+    setSceneTag(null);
+    startTaskWith(prompt);
+  });
 }
 
-/** @param {HTMLElement} page */
-function mountShopDataPage(page) {
+/** @param {HTMLElement} page @param {(prompt:string) => void} [openTask] */
+function mountShopDataPage(page, openTask) {
   const markup = document.createElement("template");
   markup.innerHTML = `
     <div class="shop-data-page">
@@ -133,11 +170,25 @@ function mountShopDataPage(page) {
           <button type="button" class="btn-brand" data-shop="collect" disabled>立即采集</button>
         </div>
       </header>
-      <div class="shop-data-feedback">
-        <p class="shop-data-muted" data-shop="status" role="status"></p>
-        <p class="shop-data-note shop-data-muted" data-shop="run-message"></p>
+      <div class="shop-data-panel shop-data-feedback">
+        <p class="shop-data-note shop-data-auth" data-shop="auth" role="alert"></p>
+        <dl class="shop-data-summary">
+          <div><dt>数据截至</dt><dd data-shop="as-of">—</dd></div>
+          <div><dt>最近采集</dt><dd data-shop="collected">—</dd></div>
+          <div><dt>采集状态</dt><dd data-shop="status" role="status">—</dd></div>
+          <div><dt>下次计划运行</dt><dd data-shop="next">—</dd></div>
+        </dl>
+        <p class="shop-data-note" data-shop="run-message"></p>
         <p class="shop-data-note shop-data-error" data-shop="error" role="alert"></p>
+        <p class="shop-data-note shop-data-warning" data-shop="missing"></p>
       </div>
+      <section class="shop-data-panel" data-shop="operations" aria-labelledby="shop-data-ops-title" hidden>
+        <div class="shop-data-heading">
+          <h2 id="shop-data-ops-title">运营快捷入口</h2>
+          <p class="shop-data-muted">打开新对话并填入只读查询，确认发送后才会调用模型。</p>
+        </div>
+        <div class="shop-data-shortcuts"></div>
+      </section>
       <section class="shop-data-panel" aria-labelledby="shop-data-metrics-title">
         <div class="shop-data-heading">
           <h2 id="shop-data-metrics-title">经营指标</h2>
@@ -154,7 +205,6 @@ function mountShopDataPage(page) {
           <label>近 30 个业务日 <select aria-label="选择趋势指标"></select></label>
           <div data-shop="trend"></div>
         </div>
-        <p class="shop-data-note shop-data-muted" data-shop="missing"></p>
         <div data-shop="history"></div>
       </section>
       <section class="shop-data-panel" aria-labelledby="shop-data-schedule-title">
@@ -176,6 +226,19 @@ function mountShopDataPage(page) {
   page.replaceChildren(root);
   /** @param {string} name */
   const slot = name => /** @type {HTMLElement} */ (root.querySelector('[data-shop="' + name + '"]'));
+  const operations = slot("operations");
+  if (openTask) {
+    operations.hidden = false;
+    for (const [label, query] of shopDataTasks) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn-plain";
+      button.textContent = label;
+      button.onclick = () => openTask("请用阿里巴巴国际站卖家连接器，只读查询当前登录店铺。" + query +
+        "注明数据日期和无法核实的项目，不发送消息、不报价、不修改数据。");
+      operations.querySelector(".shop-data-shortcuts")?.append(button);
+    }
+  }
   const trendSelect = /** @type {HTMLSelectElement} */ (root.querySelector("select"));
   const refresh = /** @type {HTMLButtonElement} */ (slot("refresh"));
   const collect = /** @type {HTMLButtonElement} */ (slot("collect"));
@@ -186,15 +249,26 @@ function mountShopDataPage(page) {
   /** @type {ShopData|null} */
   let data = null;
   let pending = "";
+  let failedAction = "";
+  let requestAuth = false;
+  let runAuth = false;
   const reads = new AbortController();
   let dirty = false;
   /** @type {number|undefined} */
   let poll;
 
   function updateControls() {
+    const status = data ? shopDataStatus(data) : "";
+    const collecting = pending === "collect" || status === "running";
     refresh.disabled = Boolean(pending);
-    collect.disabled = !data || Boolean(pending) || data.running;
-    collect.textContent = pending === "collect" || data?.running ? "正在采集…" : "立即采集";
+    collect.disabled = !data || Boolean(pending) || collecting;
+    collect.textContent = collecting ? "正在采集…" : "立即采集";
+    const label = collecting ? "正在采集" : failedAction === "collect" ? "采集请求失败" : shopDataRunLabels[status] || status || "—";
+    if (slot("status").textContent !== label) slot("status").textContent = label;
+    slot("status").classList.toggle("shop-data-error", !collecting && (failedAction === "collect" || shopDataFailed(status)));
+    slot("status").classList.toggle("shop-data-warning", !collecting && !failedAction && (status === "partial" || status === "empty"));
+    const auth = runAuth || requestAuth ? "授权已过期或未授权，需要更新会话。请更新国际站卖家授权后重试。" : "";
+    if (slot("auth").textContent !== auth) slot("auth").textContent = auth;
     enabled.disabled = !data?.shop || pending === "schedule";
     time.disabled = enabled.disabled;
     save.disabled = enabled.disabled || Boolean(pending) || !dirty;
@@ -202,6 +276,12 @@ function mountShopDataPage(page) {
 
   /** @param {ShopData} current */
   function paint(current) {
+    const status = shopDataStatus(current);
+    const failed = shopDataFailed(status);
+    // 失败快照可能只有运行记录。仅保留同一店铺的日报，切店时必须清空。
+    if (failed && !current.history.length && data?.shop && data.shop.id === current.shop?.id && data.history.length) {
+      current = { ...current, history: data.history, metrics: data.metrics };
+    }
     if (data && data.shop?.id !== current.shop?.id) {
       dirty = false;
       slot("saved").textContent = "";
@@ -234,24 +314,26 @@ function mountShopDataPage(page) {
     drawTrend();
     slot("history").innerHTML = shopDataHistory(history, metrics);
     slot("runs").innerHTML = shopDataRuns(current.runs, timeZone);
-    slot("status").textContent = current.running ? "正在采集…"
-      : lastRun ? "最近一次 · " + (shopDataRunLabels[lastRun.status] || lastRun.status) : "尚未运行";
+    const message = current.lastRunError || (failed || status === "partial" || status === "empty" ? lastRun?.message : "");
+    runAuth = Boolean(current.authExpired || shopDataNeedsAuth(message || ""));
+    slot("as-of").textContent = current.dataAsOf || latest?.date || "—";
+    slot("collected").innerHTML = shopDataTime(current.lastCollectedAt || lastRun?.finishedAt || lastRun?.startedAt, timeZone);
+    slot("next").innerHTML = !schedule.enabled ? "已暂停" : current.nextRunAt
+      ? shopDataTime(current.nextRunAt, timeZone) : schedule.time ? "每日 " + shopDataEscape(schedule.time) : "—";
+    slot("run-message").classList.toggle("shop-data-error", failed || Boolean(current.lastRunError));
+    slot("run-message").textContent = message ? (failed || current.lastRunError ? "上次错误：" : "") + message : "";
     const coverage = lastRun?.coverage;
     slot("coverage").textContent = coverage
       ? "最近一次采集覆盖 " + coverage.availableDays + " / " + coverage.expectedDays + " 个业务日期"
       : "";
-    slot("missing").textContent = coverage?.missingDates?.length
-      ? "缺少业务日期 " + coverage.missingDates.join("、") : "";
-    slot("run-message").classList.toggle("shop-data-error", lastRun?.status === "error");
-    slot("run-message").textContent = lastRun?.status === "error" || lastRun?.status === "partial" || lastRun?.status === "empty"
-      ? lastRun.message || "" : "";
+    const missing = current.missingDays ?? coverage?.missingDates;
+    slot("missing").textContent = missing?.length ? "缺失业务日 " + missing.join("、") : "";
     slot("schedule-description").textContent = shop ? "应用运行时按服务设备时间执行 · " + timeZone
       : "先手动采集以绑定店铺，再设置每日采集时间。";
     if (!dirty) {
       enabled.checked = schedule.enabled;
       time.value = schedule.time || "";
     }
-    updateControls();
   }
 
   /** @param {"refresh"|"collect"|"schedule"} [action] @param {RequestInit} [options] @param {boolean} [background] */
@@ -259,23 +341,43 @@ function mountShopDataPage(page) {
     if (!root.isConnected || pending) return;
     window.clearTimeout(poll);
     pending = action;
-    if (!background) slot("error").textContent = "";
+    let refreshSummary = false;
+    if (!background) {
+      slot("error").textContent = "";
+      failedAction = "";
+      requestAuth = false;
+    }
     if (action !== "refresh") slot("saved").textContent = "";
     updateControls();
     try {
       const current = await requestShopData(action === "refresh" ? "" : "/" + action,
         action === "refresh" ? { signal: reads.signal } : options);
       if (!root.isConnected) return;
+      if (failedAction === "refresh" || (data && current.lastRun?.startedAt !== data.lastRun?.startedAt)) {
+        failedAction = "";
+        slot("error").textContent = "";
+        requestAuth = false;
+      }
       if (action === "schedule") {
         dirty = false;
         slot("saved").textContent = "每日采集设置已保存。";
       }
+      // POST 也返回完整快照。服务端同一分钟内可能直接返回上次结果。
+      if (action === "collect" && current.lastRun?.startedAt && current.lastRun.startedAt === data?.lastRun?.startedAt) {
+        slot("error").textContent = "未返回新的采集记录，请稍后重试。";
+      }
       paint(current);
+      // 新版汇总字段可能仅由 GET 提供，写入后尽快同步。
+      refreshSummary = action !== "refresh" && !current.lastRunStatus && !shopDataFailed(shopDataStatus(current));
     } catch (error) {
       if (!root.isConnected) return;
       const prefix = { refresh: "读取店铺数据失败", collect: "采集请求失败", schedule: "保存设置失败" };
       if (!background || !slot("error").textContent) {
-        slot("error").textContent = prefix[action] + "：" + (error instanceof Error ? error.message : String(error));
+        const message = error instanceof Error ? error.message : String(error);
+        failedAction = action;
+        requestAuth = Boolean(error && typeof error === "object" && "authExpired" in error && error.authExpired)
+          || shopDataNeedsAuth(message);
+        slot("error").textContent = prefix[action] + "：" + message;
       }
       if (!data) {
         slot("identity").textContent = "店铺信息暂不可用";
@@ -285,7 +387,10 @@ function mountShopDataPage(page) {
       pending = "";
       if (root.isConnected) {
         updateControls();
-        if (data) poll = window.setTimeout(() => load("refresh", undefined, true), data.running ? 2500 : 15000);
+        if (data) {
+          const delay = refreshSummary ? 0 : shopDataStatus(data) === "running" ? 2500 : 15000;
+          poll = window.setTimeout(() => load("refresh", undefined, true), delay);
+        }
       }
     }
   }

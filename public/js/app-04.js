@@ -2319,7 +2319,21 @@ async function renderHubPlugins(box) {
   // 插件把技能和 MCP 连接器一起装进这台服务器，装/更新/卸载都是服务器级动作，归平台管理员。
   // 成员看得到装了哪些（他的 agent 用的就是这些），但不画那三颗点了必挂的按钮。
   const po = amPlatformOwner();
-  const data = await fetch("/api/plugins").then(r => r.json()).catch(() => ({ spec: "", plugins: [], mcp: { connected: [], failures: [] } }));
+  let data;
+  try {
+    const response = await fetch("/api/plugins");
+    data = await response.json().catch(() => null);
+    if (!response.ok || data?.error || !Array.isArray(data?.plugins)) {
+      throw new Error(data?.error || (response.ok ? "插件列表格式无效" : "HTTP " + response.status));
+    }
+  } catch (error) {
+    if (seq !== box._seq) return;
+    delete box.dataset.shown;
+    box.innerHTML = `<div class="hub-empty" role="alert"><strong>插件加载失败</strong>
+      <span>${esc(error.message)}</span><button type="button" class="btn-plain">重试</button></div>`;
+    box.querySelector("button").onclick = () => renderHubPlugins(box);
+    return;
+  }
   if (seq !== box._seq) return;
   box.dataset.shown = "plugins";
   const list = (data.plugins || []).filter(p => hubMatch(hubState.q, p.name, extensionLabel(p.name), p.description, p.author,
