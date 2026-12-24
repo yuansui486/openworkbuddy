@@ -10,16 +10,36 @@ const { readJson, writeJsonAtomic, SECRET_MODE } = require("../../platform/store
 /** @typedef {{ key: string, label: string, unit: string }} Metric */
 /** @typedef {{ date: string, source?: string, values: Record<string, number | string | null> }} HistoryRow */
 /** @typedef {{ availableDays: number, expectedDays: number, missingDates: string[], ignoredRows: number }} Coverage */
-/** @typedef {{ range?: Record<string, string>, coverage?: Coverage }} CollectionDetails */
+/** @typedef {{ range?: Record<string, string>, coverage?: Coverage, authExpired?: boolean }} CollectionDetails */
 /** @typedef {CollectionDetails & { shop: Shop, history: HistoryRow[], metrics?: Metric[], source?: string, status?: "success" | "partial" | "empty", message?: string }} Collection */
 /** @typedef {{ enabled: boolean, time: string, shopId: string | null }} Schedule */
 /** @typedef {"manual" | "scheduled"} Trigger */
 /** @typedef {"running" | "success" | "partial" | "empty" | "error"} Status */
 /** @typedef {CollectionDetails & { shopId: string | null, status: Status, trigger: Trigger, startedAt: string, finishedAt: string | null, message: string }} Run */
-/** @typedef {{ shopId: string | null, shops: { shop: Shop, metrics?: Metric[], history: HistoryRow[] }[], schedule: Schedule, runs: Run[], lastSlot: string | null, lastScheduledSlot: string | null }} Stored */
+/** @typedef {{ shopId: string | null, shops: { shop: Shop, metrics?: Metric[], history: HistoryRow[], lastCollectedAt?: string | null }[], schedule: Schedule, runs: Run[], lastSlot: string | null, lastScheduledSlot: string | null }} Stored */
 
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const shanghaiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", dateStyle: "short" });
+
+// 与卖家插件的已发布日报窗口一致。先取上海日历日，再用 UTC 做日期运算，避开主机夏令时。
+/** @param {Date} now */
+function reportDays(now) {
+  const today = Date.parse(shanghaiDate.format(now) + "T00:00:00Z");
+  return Array.from({ length: 30 }, (_, i) => new Date(today - (31 - i) * 86400000).toISOString().slice(0, 10));
+}
+
+// 卖家插件通过 MCP 返回错误时只保留消息文本。
+/** @param {unknown} error */
+function collectionError(error) {
+  const info = /** @type {{code?: string, status?: number, message?: string}} */ (error || {});
+  const message = typeof error === "string" ? error : typeof info.message === "string" ? info.message : "";
+  const detail = `${info.code ?? ""} ${info.status ?? ""} ${message}`;
+  const authExpired = /ACCIO_LOCAL_AUTH|\b40[13]\b|unauthorized|未授权|未登录|卖家授权文件|卖家授权缺少|要求使用免费会员|重新授权/i.test(detail)
+    || /(?:token|auth(?:orization)?|session|令牌|授权|登录).{0,16}(?:expired|invalid|过期|失效|无效|到期)/i.test(detail)
+    || /(?:invalid|expired|missing)[_ -]?(?:access[_ -]?)?token/i.test(detail);
+  return { message: message || "采集失败。", authExpired };
+}
 
 /** @param {number} value */
 const pad = (value) => String(value).padStart(2, "0");
@@ -27,8 +47,22 @@ const pad = (value) => String(value).padStart(2, "0");
 /** @param {Date} now */
 function localMinute(now) {
   const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  return { time, slot: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${time}` };
+  const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return { day, time, slot: `${day}T${time}` };
 }
+
+/** @param {Date} now @param {Stored} state */
+function nextRunAt(now, { schedule, lastScheduledSlot }) {
+  if (!schedule.enabled || !schedule.shopId) return null;
+  const [hour, minute] = schedule.time.split(":").map(Number);
+  const next = new Date(now);
+  next.setHours(hour, minute, 0, 0);
+  if (next < now || lastScheduledSlot?.startsWith(localMinute(now).day)) next.setDate(next.getDate() + 1);
+  return next.toISOString();
+}
+
+/** @param {Status} status */
+const collected = status => status === "success" || status === "partial";
 
 /** @param {HistoryRow} row */
 const rowKey = (row) => JSON.stringify([row.date, row.source]);
@@ -75,6 +109,10 @@ function createShopDataService({ dir, collect, clock = () => new Date() }) {
   };
   /** @type {Stored} */
   let state = readJson(file, initial);
+  // 旧文件只有运行记录。成功时间要独立保存，以免连续失败把上次成功挤出最近 20 条。
+  for (const entry of state.shops) {
+    entry.lastCollectedAt ??= state.runs.find(run => run.shopId === entry.shop.id && collected(run.status))?.finishedAt ?? null;
+  }
   /** @type {Promise<ReturnType<typeof snapshot>> | null} */
   let inFlight = null;
   /** @type {ReturnType<typeof setInterval> | null} */
@@ -86,11 +124,11 @@ function createShopDataService({ dir, collect, clock = () => new Date() }) {
     state = next;
   }
 
-  const [interrupted, ...previousRuns] = state.runs;
+  const [interrupted] = state.runs;
   if (interrupted?.status === "running") {
     save({
       ...state,
-      runs: [{ ...interrupted, status: "error", finishedAt: clock().toISOString(), message: "上次采集因应用退出而中断。" }, ...previousRuns],
+      runs: replaceRunning({ ...interrupted, status: "error", finishedAt: clock().toISOString(), message: "上次采集因应用退出而中断。" }),
     });
   }
 
@@ -98,14 +136,29 @@ function createShopDataService({ dir, collect, clock = () => new Date() }) {
   function snapshot(shopId = state.shopId) {
     const entry = state.shops.find(({ shop }) => shop.id === shopId);
     const runs = state.runs.filter((entry) => entry.shopId === shopId);
+    const now = clock();
+    const history = entry?.history || [];
+    const dates = new Set(history.map(row => row.date));
+    const lastRun = runs[0] || null;
+    const lastRunStatus = !lastRun ? "none" : lastRun.status === "running" ? "running" : collected(lastRun.status) ? "success" : "failure";
+    const lastRunError = lastRunStatus === "failure" ? lastRun.message || "没有可用的经营数据。" : null;
+    const authExpired = lastRun?.status === "error" && (lastRun.authExpired ?? collectionError(lastRun.message).authExpired);
     return structuredClone({
       shop: entry?.shop || null,
       metrics: entry?.metrics || [],
       schedule: state.schedule,
-      history: entry?.history || [],
-      lastRun: runs[0] || null,
+      history,
+      lastRun,
       runs: runs.slice(0, 20),
       running: state.runs[0]?.status === "running",
+      lastCollectedAt: entry?.lastCollectedAt ?? null,
+      lastRunStatus,
+      lastRunError,
+      nextRunAt: nextRunAt(now, state),
+      missingDays: reportDays(now).filter(date => !dates.has(date)),
+      dataAsOf: history.at(-1)?.date ?? null,
+      authExpired,
+      errors: lastRunError ? [{ message: lastRunError, authExpired }] : [],
     });
   }
 
@@ -129,8 +182,8 @@ function createShopDataService({ dir, collect, clock = () => new Date() }) {
     return snapshot();
   }
 
-  /** @param {Collection} result @param {string | null} expectedShopId */
-  function applyResult(result, expectedShopId) {
+  /** @param {Collection} result @param {string | null} expectedShopId @param {string} finishedAt */
+  function applyResult(result, expectedShopId, finishedAt) {
     const id = typeof result?.shop?.id === "string" ? result.shop.id.trim() : "";
     if (!id) throw new Error("未能确认本次采集的店铺。");
     if (expectedShopId && id !== expectedShopId) throw new Error("当前登录店铺与定时计划绑定的店铺不同。");
@@ -142,11 +195,12 @@ function createShopDataService({ dir, collect, clock = () => new Date() }) {
       ? { enabled: false, time: "10:20", shopId: id }
       : { ...state.schedule, shopId: id };
     /** @type {Status} */
-    const status = result.status === "partial" ? "partial" : usable ? "success" : "empty";
+    const status = !usable ? "empty" : result.status === "partial" ? "partial" : "success";
+    const lastCollectedAt = usable ? finishedAt : previous?.lastCollectedAt ?? null;
     /** @type {CollectionDetails} */
     const details = { range: result.range, coverage: result.coverage };
     return {
-      next: { ...state, shopId: id, shops: [...state.shops.filter((item) => item.shop.id !== id), { shop, history, metrics: result.metrics || previous?.metrics || [] }], schedule },
+      next: { ...state, shopId: id, shops: [...state.shops.filter((item) => item.shop.id !== id), { shop, history, lastCollectedAt, metrics: result.metrics || previous?.metrics || [] }], schedule },
       status,
       message: result.message || "",
       details,
@@ -159,21 +213,36 @@ function createShopDataService({ dir, collect, clock = () => new Date() }) {
     return [finished, ...state.runs.slice(1).filter((previous) => previous.shopId !== finished.shopId || remaining-- > 0)];
   }
 
-  /** @param {Trigger} trigger @param {Date} now @param {string} slot */
-  function run(trigger, now, slot) {
+  /** @param {string | null} expectedShopId */
+  async function collectWithRetry(expectedShopId) {
+    try {
+      return await collect({ expectedShopId });
+    } catch (error) {
+      const { message, authExpired } = collectionError(error);
+      if (authExpired || error?.retryable === false || /店铺不一致|店铺不同/.test(message)) throw error;
+      return collect({ expectedShopId });
+    }
+  }
+
+  /** @param {Trigger} trigger @param {Date} now @param {string} slot @param {string | null} [scheduledSlot] */
+  function run(trigger, now, slot, scheduledSlot = state.lastScheduledSlot) {
     const expectedShopId = trigger === "scheduled" ? state.schedule.shopId : null;
     /** @type {Run} */
     const runInfo = { shopId: state.shopId, status: "running", trigger, startedAt: now.toISOString(), finishedAt: null, message: "" };
-    save({ ...state, runs: [runInfo, ...state.runs], lastSlot: slot, lastScheduledSlot: trigger === "scheduled" ? slot : state.lastScheduledSlot });
+    save({ ...state, runs: [runInfo, ...state.runs], lastSlot: slot, lastScheduledSlot: scheduledSlot });
     inFlight = Promise.resolve().then(async () => {
-      /** @type {ReturnType<typeof applyResult>} */
+      /** @type {{ next: Stored, status: Status, details: CollectionDetails, message: string }} */
       let outcome;
+      let finishedAt;
       try {
-        outcome = applyResult(await collect({ expectedShopId }), expectedShopId);
+        const result = await collectWithRetry(expectedShopId);
+        finishedAt = clock().toISOString();
+        outcome = applyResult(result, expectedShopId, finishedAt);
       } catch (error) {
-        outcome = { next: state, status: "error", message: error instanceof Error ? error.message : "采集失败。", details: {} };
+        const { message, authExpired } = collectionError(error);
+        finishedAt = clock().toISOString();
+        outcome = { next: state, status: "error", message, details: { authExpired } };
       }
-      const finishedAt = clock().toISOString();
       const finished = { ...runInfo, ...outcome.details, shopId: outcome.next.shopId, status: outcome.status, finishedAt, message: outcome.message };
       try {
         save({ ...outcome.next, runs: replaceRunning(finished) });
@@ -195,14 +264,16 @@ function createShopDataService({ dir, collect, clock = () => new Date() }) {
 
   async function tick() {
     const now = clock();
-    const { slot, time } = localMinute(now);
+    const { day, slot, time } = localMinute(now);
     const { schedule } = state;
-    if (!schedule.enabled || !schedule.shopId || schedule.time !== time || state.lastScheduledSlot === slot) return null;
-    if (inFlight || state.lastSlot === slot) {
-      save({ ...state, lastScheduledSlot: slot });
+    if (!schedule.enabled || !schedule.shopId || time < schedule.time || state.lastScheduledSlot?.startsWith(day)) return null;
+    // 到点仍按原规则执行。错过后只补今天没有采集记录的计划，先落盘占用再请求上游。
+    const scheduledSlot = `${day}T${schedule.time}`;
+    if (inFlight || state.lastSlot === slot || (time > schedule.time && state.lastSlot?.startsWith(day))) {
+      save({ ...state, lastScheduledSlot: scheduledSlot });
       return null;
     }
-    return run("scheduled", now, slot);
+    return run("scheduled", now, slot, scheduledSlot);
   }
 
   function start() {
@@ -223,4 +294,4 @@ function createShopDataService({ dir, collect, clock = () => new Date() }) {
   return { getState, setSchedule, runManual, tick, start, stop };
 }
 
-module.exports = { createShopDataService };
+module.exports = { createShopDataService, collectionError, reportDays };

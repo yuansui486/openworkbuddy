@@ -3909,17 +3909,18 @@ const MCP_AUTH_BAD = /（401）|（403）|Key／令牌/;
 /** 模型这会儿手上的连接器工具有几个：设了不让用的不算（agent.js 摆工具表时也摘掉了） */
 const mcpOffered = () => mcpManager.toolDefs((s, t) => mcpPolicy.offered(config.mcp_tool_policy, s, t)).length;
 let shopDataService;
+const shopSeller = {
+  getManager: () => mcpManager,
+  waitReady: () => mcpQueue,
+  readPolicy: () => config.mcp_tool_policy,
+};
 function shopData() {
   return shopDataService ??= createShopDataService({
     dir: ACCOUNT_DIR,
-    collect: createSellerCollector({
-      getManager: () => mcpManager,
-      waitReady: () => mcpQueue,
-      readPolicy: () => config.mcp_tool_policy,
-    }),
+    collect: createSellerCollector(shopSeller),
   });
 }
-app.use(createShopDataRouter({ getService: shopData, isPlatformOwner }));
+app.use(createShopDataRouter({ getService: shopData, isPlatformOwner, seller: shopSeller }));
 /** 从本机别的应用导连接器：只在服务跑在自己电脑上（只绑回环地址、只有一个账号）、由平台管理员来做 */
 const mcpImportAvailable = (req) => admin.servesLoopback() && !admin.multiUser() && isPlatformOwner(req);
 /** 连接器的名字在不在（自配的 + 插件带的）。插件坏了不该让连接器页上的按钮点不动 */
