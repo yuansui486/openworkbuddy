@@ -28,6 +28,35 @@
   // ---------- 词典：中文原句 → 英文 ----------
   const DICT = {
     en: {
+      "店铺数据": "Shop data",
+      "经营指标 · 数据采集": "Metrics · Data collection",
+      "数据截至": "Data through",
+      "最近采集": "Last collection",
+      "采集状态": "Collection status",
+      "下次计划运行": "Next scheduled run",
+      "立即采集": "Collect now",
+      "正在采集…": "Collecting…",
+      "尚未运行": "No runs yet",
+      "采集成功": "Collection complete",
+      "部分成功": "Partial success",
+      "未采集到数据": "No data collected",
+      "采集失败": "Collection failed",
+      "采集请求失败": "Collection request failed",
+      "正在采集": "Collecting",
+      "采集中断": "Collection interrupted",
+      "上次错误": "Last error",
+      "缺失业务日": "Missing business days",
+      "店铺数据格式无效": "Invalid shop data format",
+      "授权已过期或未授权，需要更新会话。请更新国际站卖家授权后重试。": "Seller authorization is missing or expired. Renew your Alibaba.com seller session and try again.",
+      "未返回新的采集记录，请稍后重试。": "No new collection record was returned. Try again later.",
+      "运营快捷入口": "Shop shortcuts",
+      "打开新对话并填入只读查询，确认发送后才会调用模型。": "Open a chat with a read-only query. The model runs only when you send it.",
+      "今天要处理什么": "Plan today’s tasks",
+      "找可报价 RFQ": "Find open RFQs",
+      "检查问题商品": "Check product issues",
+      "待回复与待付款跟进": "Follow up on replies and payments",
+      "插件加载失败": "Failed to load plugins",
+      "插件列表格式无效": "Invalid plugin list format",
       "依赖与缓存": "Dependencies and caches",
       "移入回收区": "Move to trash",
       "将这些文件移入回收区？": "Move these files to trash?",
@@ -3545,6 +3574,9 @@
   // 带数字/名字的动态句子：整句匹配，$1 回填
   const PATTERNS = {
     en: [
+      [/^上次错误：(.+)$/, "Last error: $1"],
+      [/^缺失业务日 (.+)$/, "Missing business days: $1"],
+      [/^每日 (\d\d:\d\d)$/, "Daily at $1"],
       [/^OAuth 服务拒绝了请求（HTTP (\d+)）$/, "The OAuth service rejected the request (HTTP $1)."],
       [/^(\d+)\/(\d+) 项 · 第 (\d+) 轮$/, "$1/$2 criteria · Round $3"],
       // 导入本机会话：条数、进度、续聊提示（app-01 openLocalImport、session-import.js）
