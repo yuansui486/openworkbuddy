@@ -1,24 +1,18 @@
 import React from 'react'
-import { Card, Form, Input, Switch, Select, Button, Space, message } from 'antd'
+import { Card, Form, Input, Switch, Select, Button, Space } from 'antd'
 import { GlobalOutlined } from '@ant-design/icons'
 
 export default function BrowserSettings() {
   const [form] = Form.useForm()
 
-  const handleSave = (values: any) => {
-    console.log('保存浏览器设置:', values)
-    message.success('浏览器设置已保存')
-  }
-
   return (
     <div>
-      <h2 style={{ marginBottom: 24 }}>浏览器设置</h2>
+      <h2 style={{ marginBottom: 24 }}>浏览器设置（未接入，无法保存）</h2>
 
       <Card title={<><GlobalOutlined /> 浏览器配置</>} style={{ marginBottom: 16 }}>
-        <Form
+        <Form disabled
           form={form}
           layout="vertical"
-          onFinish={handleSave}
           initialValues={{
             userAgent: '',
             proxy: '',
@@ -66,7 +60,7 @@ export default function BrowserSettings() {
               <Button type="primary" htmlType="submit">
                 保存
               </Button>
-              <Button onClick={() => form.resetFields()}>
+              <Button disabled>
                 重置
               </Button>
             </Space>
@@ -75,7 +69,7 @@ export default function BrowserSettings() {
       </Card>
 
       <Card title="浏览器引擎">
-        <Form layout="vertical">
+        <Form disabled layout="vertical">
           <Form.Item label="选择浏览器引擎">
             <Select defaultValue="chromium" style={{ width: 200 }}>
               <Select.Option value="chromium">Chromium</Select.Option>

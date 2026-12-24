@@ -40,7 +40,7 @@ export default function ExpertGroupModal({ open, onClose, onCreate }: ExpertGrou
 
   const handleCreate = () => {
     if (!groupName.trim()) {
-      message.error('请输入群聊名称')
+      message.error('请输入专家组名称')
       return
     }
 
@@ -73,14 +73,14 @@ export default function ExpertGroupModal({ open, onClose, onCreate }: ExpertGrou
         <div className="expert-group-header">
           <TeamOutlined className="group-icon" />
           <div>
-            <h2 className="group-title">创建专家群聊</h2>
-            <p className="group-subtitle">组建多位专家协作团队</p>
+            <h2 className="group-title">创建专家组</h2>
+            <p className="group-subtitle">保存本地专家分组，群聊未接入</p>
           </div>
         </div>
 
         <div className="expert-group-content">
           <div className="form-group">
-            <label className="form-label required">群聊名称</label>
+            <label className="form-label required">专家组名称</label>
             <Input
               value={groupName}
               onChange={(e) => setGroupName(e.target.value)}
@@ -90,7 +90,7 @@ export default function ExpertGroupModal({ open, onClose, onCreate }: ExpertGrou
           </div>
 
           <div className="form-group">
-            <label className="form-label">群聊描述</label>
+            <label className="form-label">专家组描述</label>
             <TextArea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -158,7 +158,7 @@ export default function ExpertGroupModal({ open, onClose, onCreate }: ExpertGrou
             onClick={handleCreate}
             disabled={!canCreate}
           >
-            创建群聊
+            创建专家组
           </Button>
         </div>
       </div>

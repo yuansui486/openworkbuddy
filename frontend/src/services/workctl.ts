@@ -10,7 +10,7 @@
  *   Body: { accessToken, request: { method, params: { name, arguments } }, ...tracing }
  *   Response: { success, data } 或 SSE 流 (data: <json>\n\n)
  */
-import { callMcpTool, listMcpTools, type McpTool, type McpToolResult } from './mcp'
+import { callMcpTool, extractToolText, listMcpTools, type McpTool } from './mcp.ts'
 
 export interface WorkctlResult {
   success: boolean
@@ -47,6 +47,7 @@ export async function callTool(
 ): Promise<WorkctlResult> {
   try {
     const result = await callMcpTool(name, args)
+    if (result.isError) throw new Error(extractToolText(result) || 'MCP 工具调用失败')
     return { success: true, data: result }
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e)

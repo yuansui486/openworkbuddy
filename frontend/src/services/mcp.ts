@@ -127,6 +127,16 @@ interface ProxyRequest {
   [key: string]: unknown  // tracing fields
 }
 
+function unwrapResponse(parsed: unknown) {
+  if (parsed && typeof parsed === 'object' && 'success' in parsed) {
+    if (parsed.success !== true || !('data' in parsed)) {
+      throw new Error('message' in parsed && typeof parsed.message === 'string' ? parsed.message : 'MCP 网关未确认请求')
+    }
+    return parsed.data
+  }
+  return parsed
+}
+
 async function proxyRequest(
   method: string,
   params: McpToolCallParams | Record<string, unknown>,
@@ -167,7 +177,9 @@ async function proxyRequest(
       if (!trimmed.startsWith('data:')) continue
       const jsonStr = trimmed.slice(5).trim()
       if (jsonStr) {
-        try { return JSON.parse(jsonStr) } catch {}
+        let parsed
+        try { parsed = JSON.parse(jsonStr) } catch { continue }
+        return unwrapResponse(parsed)
       }
     }
     throw new Error('MCP 网关 SSE 响应中未找到有效 data 行')
@@ -181,14 +193,7 @@ async function proxyRequest(
     throw new Error(`MCP 网关响应解析失败: ${raw.slice(0, 200)}`)
   }
 
-  if (parsed && typeof parsed === 'object' && 'success' in parsed && 'data' in parsed) {
-    if (!parsed.success) {
-      throw new Error(`MCP 网关错误: ${parsed.message || '未知错误'}`)
-    }
-    return parsed.data
-  }
-
-  return parsed
+  return unwrapResponse(parsed)
 }
 
 // ===== 高层 API =====
@@ -197,8 +202,8 @@ async function proxyRequest(
 export async function listMcpTools(): Promise<McpTool[]> {
   // 优先使用内嵌 MCP 的工具列表
   try {
-    const { loadToken } = await import('./alibaba-oauth')
-    const { listEmbeddedMCPTools } = await import('./embedded-mcp')
+    const { loadToken } = await import('./alibaba-oauth.ts')
+    const { listEmbeddedMCPTools } = await import('./embedded-mcp.ts')
 
     const oauthToken = loadToken()
     if (oauthToken && oauthToken.access_token) {
@@ -233,8 +238,8 @@ export async function callMcpTool(
 ): Promise<McpToolResult> {
   // 优先使用内嵌 MCP（如果用户已 OAuth 登录）
   try {
-    const { loadToken } = await import('./alibaba-oauth')
-    const { callEmbeddedMCP } = await import('./embedded-mcp')
+    const { loadToken } = await import('./alibaba-oauth.ts')
+    const { callEmbeddedMCP } = await import('./embedded-mcp.ts')
 
     const oauthToken = loadToken()
     if (oauthToken && oauthToken.access_token) {
@@ -248,7 +253,12 @@ export async function callMcpTool(
   // 回退到原有的网关模式（需要 Accio Desktop）
   console.log('[MCP] 使用本地网关模式')
   const result = await proxyRequest('tools/call', { name, arguments: args }, trace)
-  return result as McpToolResult
+  if (result && typeof result === 'object') {
+    const data = result as McpToolResult
+    if (Array.isArray(data.content)) return data
+    if (typeof data.mcpApp?.textFallback === 'string') return { ...data, content: [] }
+  }
+  throw new Error('MCP 工具未返回有效结果')
 }
 
 /** 提取工具结果的文本内容 */

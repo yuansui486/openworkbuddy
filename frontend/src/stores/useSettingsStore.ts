@@ -55,10 +55,8 @@ interface SettingsStore {
   theme: 'light' | 'dark'
 
   // Computed
-  isLLMConfigured: boolean
-  isAuthValid: boolean
-  isGGS: boolean
-  isCGS: boolean
+  isLLMConfigured: () => boolean
+  isAuthValid: () => boolean
 
   // Actions
   saveLLM: (config: Partial<LLMConfig>) => void
@@ -71,22 +69,14 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   auth: loadAuth(),
   theme: loadTheme(),
 
-  get isLLMConfigured() {
+  isLLMConfigured() {
     const { llm } = get()
     return !!(llm.baseURL && llm.apiKey && llm.model)
   },
 
-  get isAuthValid() {
+  isAuthValid() {
     const { auth } = get()
     return !!(auth.token && auth.expiresAt > Date.now())
-  },
-
-  get isGGS() {
-    return get().auth.businessType === 'ggs'
-  },
-
-  get isCGS() {
-    return get().auth.businessType === 'cgs'
   },
 
   saveLLM: (config) => set((state) => {
@@ -101,7 +91,8 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     return { auth: newAuth }
   }),
 
-  clearAuth: () => set({
-    auth: { token: '', memberId: '', shopId: '', loginId: '', businessType: '', expiresAt: 0 }
-  }, false)
+  clearAuth: () => {
+    localStorage.removeItem('alibaba_auth')
+    set({ auth: loadAuth() })
+  }
 }))

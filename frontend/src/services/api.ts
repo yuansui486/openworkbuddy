@@ -1,57 +1,26 @@
-/**
- * API 服务接口文件（占位）
- * 用于前后端通信
- *
- * TODO: 根据 OpenWorkBuddy 后端 API 规范进行配置
- */
-
-import axios from 'axios';
-
-// 创建 axios 实例
-export const apiClient = axios.create({
-  baseURL: '/api',
-  timeout: 10000,
-  headers: {
-    'Content-Type': 'application/json'
+/** 同源主服务。HTTP 200 也可能是登录页或业务失败。 */
+export async function request(path: string, options: RequestInit = {}): Promise<unknown> {
+  const response = await fetch('/api/' + path, { cache: 'no-store', ...options })
+  let data
+  try {
+    data = await response.json()
+  } catch {
+    throw new Error(`服务未返回 JSON（HTTP ${response.status}），请检查主服务和登录状态`)
   }
-});
-
-// 请求拦截器
-apiClient.interceptors.request.use(
-  (config) => {
-    // TODO: 添加认证 token
-    // const token = localStorage.getItem('token');
-    // if (token) {
-    //   config.headers.Authorization = `Bearer ${token}`;
-    // }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
+  if (!response.ok || data?.ok === false || data?.success === false || data?.error) {
+    throw new Error(data?.error || data?.note || data?.message || (response.ok ? '请求失败，主服务未确认操作' : `请求失败（HTTP ${response.status}）`))
   }
-);
+  return data
+}
 
-// 响应拦截器
-apiClient.interceptors.response.use(
-  (response) => {
-    return response.data;
-  },
-  (error) => {
-    // TODO: 统一错误处理
-    console.error('API Error:', error);
-    return Promise.reject(error);
-  }
-);
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
 
-// API 接口示例（占位）
-export const api = {
-  // TODO: 根据实际业务需求添加 API 方法
+export function invalidData(): never {
+  throw new Error('主服务返回的数据格式异常，请刷新重试')
+}
 
-  // 示例：获取用户信息
-  // getUser: () => apiClient.get('/user'),
-
-  // 示例：获取任务列表
-  // getTasks: () => apiClient.get('/tasks'),
-};
-
-export default api;
+export function errorText(error: unknown) {
+  return error instanceof Error ? error.message : '请求失败，请检查主服务'
+}

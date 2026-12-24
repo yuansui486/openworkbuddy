@@ -11,7 +11,7 @@
  * 4. 转换响应格式为 MCP 标准格式
  */
 
-import { callAlibabaAPI } from './alibaba-oauth'
+import { callAlibabaAPI } from './alibaba-oauth.ts'
 
 // ===== MCP 工具名称 → 阿里 API 映射 =====
 
@@ -29,7 +29,8 @@ const MCP_TO_ALIBABA_API: Record<string, {
       status: 'approved' // 只查已上架商品
     }),
     resultMapper: (data) => {
-      const products = data.productList || []
+      const products = data.productList
+      if (!Array.isArray(products)) throw new Error('商品列表缺失')
       return `找到 ${products.length} 个商品：\n\n` +
         products.map((p: any, i: number) =>
           `${i + 1}. ${p.subject}\n   价格：${p.price} ${p.priceUnit}\n   链接：${p.productUrl}`
@@ -45,7 +46,8 @@ const MCP_TO_ALIBABA_API: Record<string, {
       keywords: args.keywords || args.query
     }),
     resultMapper: (data) => {
-      const rfqs = data.result?.list || []
+      const rfqs = data.result?.list
+      if (!Array.isArray(rfqs)) throw new Error('询盘列表缺失')
       return `找到 ${rfqs.length} 条 RFQ 询盘：\n\n` +
         rfqs.map((r: any, i: number) =>
           `${i + 1}. ${r.subject}\n   目标价格：${r.targetPrice}\n   采购数量：${r.quantity}\n   发布时间：${r.gmtCreate}`
@@ -59,13 +61,14 @@ const MCP_TO_ALIBABA_API: Record<string, {
       memberId: args.memberId || args.shopId
     }),
     resultMapper: (data) => {
-      const shop = data.shop || {}
+      const shop = data.shop
+      if (!shop?.shopName) throw new Error('店铺信息缺失')
       return `店铺诊断报告：\n\n` +
         `店铺名称：${shop.shopName}\n` +
-        `会员等级：${shop.memberLevel}\n` +
-        `店铺评分：${shop.score}\n` +
-        `商品数量：${shop.productCount}\n` +
-        `主营类目：${shop.mainCategory}`
+        `会员等级：${shop.memberLevel ?? '未返回'}\n` +
+        `店铺评分：${shop.score ?? '未返回'}\n` +
+        `商品数量：${shop.productCount ?? '未返回'}\n` +
+        `主营类目：${shop.mainCategory ?? '未返回'}`
     }
   },
 
@@ -78,7 +81,7 @@ export async function callEmbeddedMCP(
   toolName: string,
   args: Record<string, any>,
   accessToken: string
-): Promise<{ content: Array<{ type: string; text: string }> }> {
+): Promise<{ isError?: boolean; content: Array<{ type: string; text: string }> }> {
 
   const mapping = MCP_TO_ALIBABA_API[toolName]
 
@@ -93,6 +96,10 @@ export async function callEmbeddedMCP(
     // 2. 调用阿里 API
     const rawResponse = await callAlibabaAPI(mapping.apiPath, apiParams, accessToken)
 
+    if (!rawResponse || rawResponse.success === false || rawResponse.error || rawResponse.error_response) {
+      throw new Error('开放平台未返回有效数据')
+    }
+
     // 3. 转换为 MCP 格式
     const text = mapping.resultMapper(rawResponse)
 
@@ -105,8 +112,8 @@ export async function callEmbeddedMCP(
       ]
     }
   } catch (error) {
-    // 返回错误信息（也是 MCP 格式）
     return {
+      isError: true,
       content: [
         {
           type: 'text',

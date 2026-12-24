@@ -49,7 +49,7 @@ interface ChatStore {
   abortController: AbortController | null
 
   // Computed
-  activeConversation: Conversation | null
+  getActiveConversation: () => Conversation | null
 
   // Actions
   newConversation: (options?: { title?: string; skillId?: string; agentId?: string }) => Conversation
@@ -75,7 +75,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     isLoading: false,
     abortController: null,
 
-    get activeConversation() {
+    getActiveConversation() {
       const { conversations, activeConvId } = get()
       return conversations.find(c => c.id === activeConvId) ?? null
     },
@@ -101,9 +101,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
 
     getOrCreateConversation: () => {
-      const { activeConvId, activeConversation, newConversation } = get()
-      if (activeConvId && activeConversation) return activeConversation
-      return newConversation()
+      return get().getActiveConversation() ?? get().newConversation()
     },
 
     addMessage: (convId, msg) => {

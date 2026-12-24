@@ -1,9 +1,9 @@
 import React, { useState, useMemo } from 'react'
-import { Card, Tabs, Tag, Button, Select, message } from 'antd'
+import { Card, Tabs, Button, Select, message } from 'antd'
 import { UserOutlined, MessageOutlined, TeamOutlined, RobotOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useExpertsStore } from '@/stores/useExpertsStore'
-import { useSkillsStore } from '@/stores/useSkillsStore'
+import { useChatStore } from '@/stores/useChatStore'
 import PageHeader from '@/components/PageHeader'
 import ExpertDetailModal from '@/components/ExpertDetailModal'
 import ExpertCreateModal, { type ExpertCreateData } from '@/components/ExpertCreateModal'
@@ -15,12 +15,11 @@ import './ExpertsView.css'
 export default function ExpertsView() {
   const navigate = useNavigate()
   const expertsStore = useExpertsStore()
-  const skillsStore = useSkillsStore()
 
   const [searchText, setSearchText] = useState('')
   const [activeTab, setActiveTab] = useState('my')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
-  const [sortBy, setSortBy] = useState<'default' | 'name' | 'rating'>('default')
+  const [sortBy, setSortBy] = useState<'default' | 'name'>('default')
   const [selectedExpert, setSelectedExpert] = useState<Expert | null>(null)
   const [detailModalOpen, setDetailModalOpen] = useState(false)
   const [createModalOpen, setCreateModalOpen] = useState(false)
@@ -46,9 +45,7 @@ export default function ExpertsView() {
     }
 
     // 排序
-    if (sortBy === 'rating') {
-      result = [...result].sort((a, b) => b.rating - a.rating)
-    } else if (sortBy === 'name') {
+    if (sortBy === 'name') {
       result = [...result].sort((a, b) => a.name.localeCompare(b.name))
     }
 
@@ -56,7 +53,7 @@ export default function ExpertsView() {
   }, [searchText, expertsStore.experts, categoryFilter, sortBy])
 
   const handleStartChat = (expertId: string) => {
-    skillsStore.setActiveSkill(null)
+    useChatStore.getState().newConversation({ agentId: expertId })
     navigate('/chat')
   }
 
@@ -81,11 +78,10 @@ export default function ExpertsView() {
       specialty: data.specialty,
       description: data.description,
       tags: data.tags,
-      skills: data.enabledSkills,
-      plugins: data.enabledPlugins,
+      skills: [],
+      plugins: [],
       systemPrompt: data.systemPrompt,
-      knowledgeFiles: data.knowledgeFiles.map(f => f.name),
-      online: true,
+      knowledgeFiles: [],
       category: 'ecommerce'
     })
 
@@ -95,7 +91,7 @@ export default function ExpertsView() {
 
   const handleTeamCreate = (name: string, description: string, memberIds: string[]) => {
     expertsStore.createTeam(name, description, memberIds)
-    message.success(`群聊"${name}"创建成功！`)
+    message.success(`已在本机创建专家组“${name}”`)
     setGroupModalOpen(false)
   }
 
@@ -113,7 +109,7 @@ export default function ExpertsView() {
       {/* PageHeader - 精确复刻 */}
       <PageHeader
         title="专家"
-        showTutorial={true}
+        showTutorial={false}
         searchPlaceholder="搜索专家"
         onSearch={setSearchText}
         primaryAction={{
@@ -122,7 +118,7 @@ export default function ExpertsView() {
           onClick: handleCreateExpert
         }}
         secondaryAction={{
-          label: '创建群聊',
+          label: '创建专家组',
           icon: <TeamOutlined />,
           onClick: handleCreateTeam
         }}
@@ -137,7 +133,7 @@ export default function ExpertsView() {
             onChange={setActiveTab}
             items={[
               { key: 'my', label: '我的' },
-              { key: 'market', label: '市场' }
+              { key: 'market', label: '市场（未接入）', disabled: true }
             ]}
           />
         </div>
@@ -163,7 +159,6 @@ export default function ExpertsView() {
               options={[
                 { label: '默认排序', value: 'default' },
                 { label: '按名称', value: 'name' },
-                { label: '按评分', value: 'rating' }
               ]}
             />
           </div>
@@ -172,7 +167,7 @@ export default function ExpertsView() {
         {/* 副标题 */}
         <p className="experts-subtitle">
           {activeTab === 'my'
-            ? `已创建 ${filteredExperts.length} 个专家`
+            ? `本地专家与预设共 ${filteredExperts.length} 个，仅支持文本对话`
             : '探索社区分享的专家'}
         </p>
 
@@ -253,7 +248,7 @@ export default function ExpertsView() {
         onCreate={handleExpertCreate}
       />
 
-      {/* 创建群聊弹窗 */}
+      {/* 创建专家组弹窗 */}
       <ExpertGroupModal
         open={groupModalOpen}
         onClose={() => setGroupModalOpen(false)}

@@ -1,9 +1,6 @@
 import React, { useState, useEffect } from 'react'
-import { Modal, Tabs, Switch, Button, Input, Tag, Space, Upload, message, Popconfirm } from 'antd'
-import { SearchOutlined, UploadOutlined, DeleteOutlined, SettingOutlined } from '@ant-design/icons'
-import type { UploadFile } from 'antd'
-import { usePluginsStore } from '@/stores/usePluginsStore'
-import { useSkillsStore } from '@/stores/useSkillsStore'
+import { Modal, Tabs, Button, Input, Tag, Space, message, Popconfirm } from 'antd'
+import { DeleteOutlined } from '@ant-design/icons'
 import { useExpertsStore } from '@/stores/useExpertsStore'
 import type { Expert } from '@/stores/useExpertsStore'
 import './ExpertDetailModal.css'
@@ -14,7 +11,7 @@ interface ExpertDetailModalProps {
   open: boolean
   expert: Expert | null
   onClose: () => void
-  onSave?: (data: any) => void
+  onSave?: (data: Partial<Expert>) => void
 }
 
 export default function ExpertDetailModal({
@@ -23,8 +20,6 @@ export default function ExpertDetailModal({
   onClose,
   onSave
 }: ExpertDetailModalProps) {
-  const pluginsStore = usePluginsStore()
-  const skillsStore = useSkillsStore()
   const expertsStore = useExpertsStore()
 
   const [activeTab, setActiveTab] = useState('identity')
@@ -34,12 +29,7 @@ export default function ExpertDetailModal({
   const [specialty, setSpecialty] = useState('')
   const [description, setDescription] = useState('')
   const [tags, setTags] = useState<string[]>([])
-  const [enabledPlugins, setEnabledPlugins] = useState<string[]>([])
-  const [enabledSkills, setEnabledSkills] = useState<string[]>([])
   const [systemPrompt, setSystemPrompt] = useState('')
-  const [knowledgeFiles, setKnowledgeFiles] = useState<UploadFile[]>([])
-  const [online, setOnline] = useState(true)
-  const [allowTeamUse, setAllowTeamUse] = useState(true)
 
   // Initialize form data when expert changes
   useEffect(() => {
@@ -48,38 +38,11 @@ export default function ExpertDetailModal({
       setSpecialty(expert.specialty)
       setDescription(expert.description)
       setTags(expert.tags)
-      setEnabledPlugins(expert.plugins || [])
-      setEnabledSkills(expert.skills || [])
       setSystemPrompt(expert.systemPrompt || '')
-      setKnowledgeFiles(
-        (expert.knowledgeFiles || []).map((fileName, idx) => ({
-          uid: `${idx}`,
-          name: fileName,
-          status: 'done'
-        }))
-      )
-      setOnline(expert.online)
-      setAllowTeamUse(true)
     }
   }, [expert])
 
   if (!expert) return null
-
-  const handlePluginToggle = (pluginId: string) => {
-    setEnabledPlugins(prev =>
-      prev.includes(pluginId)
-        ? prev.filter(id => id !== pluginId)
-        : [...prev, pluginId]
-    )
-  }
-
-  const handleSkillToggle = (skillId: string) => {
-    setEnabledSkills(prev =>
-      prev.includes(skillId)
-        ? prev.filter(id => id !== skillId)
-        : [...prev, skillId]
-    )
-  }
 
   const handleSave = () => {
     const updates = {
@@ -87,15 +50,10 @@ export default function ExpertDetailModal({
       specialty,
       description,
       tags,
-      plugins: enabledPlugins,
-      skills: enabledSkills,
       systemPrompt,
-      knowledgeFiles: knowledgeFiles.map(f => f.name),
-      online
     }
 
     onSave?.(updates)
-    message.success('专家信息已保存')
   }
 
   const handleDelete = () => {
@@ -104,14 +62,6 @@ export default function ExpertDetailModal({
       message.success('专家已删除')
       onClose()
     }
-  }
-
-  const handleFileUpload = ({ fileList }: { fileList: UploadFile[] }) => {
-    setKnowledgeFiles(fileList)
-  }
-
-  const handleFileRemove = (file: UploadFile) => {
-    setKnowledgeFiles(prev => prev.filter(f => f.uid !== file.uid))
   }
 
   const tabItems = [
@@ -125,7 +75,7 @@ export default function ExpertDetailModal({
     },
     {
       key: 'skills',
-      label: `技能 ${enabledSkills.length}`
+      label: '技能'
     },
     {
       key: 'instructions',
@@ -140,10 +90,6 @@ export default function ExpertDetailModal({
       label: '设置'
     }
   ]
-
-  const installedPlugins = pluginsStore.installedPlugins
-  const ggsSkills = skillsStore.ggsSkills
-  const cgsSkills = skillsStore.cgsSkills
 
   return (
     <Modal
@@ -231,99 +177,9 @@ export default function ExpertDetailModal({
               </div>
             )}
 
-            {activeTab === 'plugins' && (
+            {['plugins', 'skills', 'knowledge'].includes(activeTab) && (
               <div className="expert-detail-section">
-                <h3 className="section-title">插件配置</h3>
-                <p className="section-subtitle">
-                  为专家启用插件以扩展其能力 ({enabledPlugins.length} 个已启用)
-                </p>
-
-                <div className="plugins-list">
-                  {installedPlugins.map(plugin => {
-                    const isEnabled = enabledPlugins.includes(plugin.id)
-                    return (
-                      <div key={plugin.id} className="plugin-item">
-                        <div
-                          className="plugin-icon"
-                          style={{ background: plugin.iconColor }}
-                        >
-                          {plugin.iconText}
-                        </div>
-                        <div className="plugin-content">
-                          <h4 className="plugin-name">{plugin.name}</h4>
-                          <p className="plugin-description">{plugin.description}</p>
-                        </div>
-                        <Switch
-                          checked={isEnabled}
-                          onChange={() => handlePluginToggle(plugin.id)}
-                        />
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'skills' && (
-              <div className="expert-detail-section">
-                <h3 className="section-title">技能配置</h3>
-                <p className="section-subtitle">
-                  已启用 {enabledSkills.length} 个技能
-                </p>
-
-                <div className="skills-section">
-                  <h4 className="skills-section-title">GGS 技能 (国际站)</h4>
-                  <div className="skills-list">
-                    {ggsSkills.map(skill => {
-                      const isEnabled = enabledSkills.includes(skill.id)
-                      return (
-                        <div key={skill.id} className="skill-item">
-                          <div className="skill-content">
-                            <div className="skill-header">
-                              <h4 className="skill-name">{skill.name}</h4>
-                              <Tag color="blue">GGS</Tag>
-                            </div>
-                            <p className="skill-description">{skill.description}</p>
-                            <div className="skill-triggers">
-                              触发词: {skill.triggers.slice(0, 3).join(', ')}
-                            </div>
-                          </div>
-                          <Switch
-                            checked={isEnabled}
-                            onChange={() => handleSkillToggle(skill.id)}
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-
-                <div className="skills-section">
-                  <h4 className="skills-section-title">CGS 技能 (中国站)</h4>
-                  <div className="skills-list">
-                    {cgsSkills.map(skill => {
-                      const isEnabled = enabledSkills.includes(skill.id)
-                      return (
-                        <div key={skill.id} className="skill-item">
-                          <div className="skill-content">
-                            <div className="skill-header">
-                              <h4 className="skill-name">{skill.name}</h4>
-                              <Tag color="orange">CGS</Tag>
-                            </div>
-                            <p className="skill-description">{skill.description}</p>
-                            <div className="skill-triggers">
-                              触发词: {skill.triggers.slice(0, 3).join(', ')}
-                            </div>
-                          </div>
-                          <Switch
-                            checked={isEnabled}
-                            onChange={() => handleSkillToggle(skill.id)}
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
+                本地专家仅使用提示词。插件、技能绑定与知识库未接入。
               </div>
             )}
 
@@ -350,78 +206,9 @@ export default function ExpertDetailModal({
               </div>
             )}
 
-            {activeTab === 'knowledge' && (
-              <div className="expert-detail-section">
-                <h3 className="section-title">知识库</h3>
-                <p className="section-subtitle">
-                  上传文档以增强专家的专业知识 ({knowledgeFiles.length} 个文档)
-                </p>
-
-                <div className="form-group">
-                  <Upload
-                    fileList={knowledgeFiles}
-                    onChange={handleFileUpload}
-                    onRemove={handleFileRemove}
-                    beforeUpload={() => false}
-                    accept=".md,.txt,.pdf,.doc,.docx"
-                    multiple
-                  >
-                    <Button icon={<UploadOutlined />} block>
-                      上传文档（支持 .md, .txt, .pdf）
-                    </Button>
-                  </Upload>
-                  <span className="form-hint">
-                    文档将用于增强专家的知识库，支持 RAG 检索
-                  </span>
-                </div>
-
-                {knowledgeFiles.length > 0 && (
-                  <div className="knowledge-files-list">
-                    {knowledgeFiles.map((file) => (
-                      <div key={file.uid} className="knowledge-file-item">
-                        <div className="file-info">
-                          <span className="file-name">{file.name}</span>
-                          {file.size && (
-                            <span className="file-size">
-                              {(file.size / 1024).toFixed(1)} KB
-                            </span>
-                          )}
-                        </div>
-                        <Button
-                          type="text"
-                          danger
-                          size="small"
-                          icon={<DeleteOutlined />}
-                          onClick={() => handleFileRemove(file)}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
             {activeTab === 'settings' && (
               <div className="expert-detail-section">
                 <h3 className="section-title">高级设置</h3>
-
-                <div className="settings-group">
-                  <div className="setting-item">
-                    <div className="setting-info">
-                      <h4 className="setting-name">在线状态</h4>
-                      <p className="setting-description">控制专家是否对外可见</p>
-                    </div>
-                    <Switch checked={online} onChange={setOnline} />
-                  </div>
-
-                  <div className="setting-item">
-                    <div className="setting-info">
-                      <h4 className="setting-name">允许团队使用</h4>
-                      <p className="setting-description">让团队成员可以使用此专家</p>
-                    </div>
-                    <Switch checked={allowTeamUse} onChange={setAllowTeamUse} />
-                  </div>
-                </div>
 
                 <div className="danger-zone">
                   <h4 className="danger-zone-title">危险操作</h4>

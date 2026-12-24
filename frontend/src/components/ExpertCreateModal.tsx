@@ -1,9 +1,6 @@
 import React, { useState, useMemo } from 'react'
-import { Modal, Steps, Button, Input, Upload, Select, Switch, Space, Tag, message, Radio } from 'antd'
-import { PlusOutlined, UploadOutlined, CheckCircleFilled } from '@ant-design/icons'
-import type { UploadFile } from 'antd'
-import { useSkillsStore } from '@/stores/useSkillsStore'
-import { usePluginsStore } from '@/stores/usePluginsStore'
+import { Modal, Steps, Button, Input, Space, Tag, message, Radio } from 'antd'
+import { PlusOutlined, CheckCircleFilled } from '@ant-design/icons'
 import './ExpertCreateModal.css'
 
 const { TextArea } = Input
@@ -15,10 +12,7 @@ export interface ExpertCreateData {
   specialty: string
   description: string
   tags: string[]
-  enabledPlugins: string[]
-  enabledSkills: string[]
   systemPrompt: string
-  knowledgeFiles: UploadFile[]
 }
 
 interface ExpertCreateModalProps {
@@ -75,8 +69,6 @@ const PROMPT_TEMPLATES = [
 ]
 
 export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCreateModalProps) {
-  const skillsStore = useSkillsStore()
-  const pluginsStore = usePluginsStore()
 
   const [currentStep, setCurrentStep] = useState(0)
   const [formData, setFormData] = useState<Partial<ExpertCreateData>>({
@@ -86,10 +78,7 @@ export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCre
     specialty: '',
     description: '',
     tags: [],
-    enabledPlugins: [],
-    enabledSkills: [],
     systemPrompt: '',
-    knowledgeFiles: []
   })
 
   const [tagInput, setTagInput] = useState('')
@@ -110,26 +99,6 @@ export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCre
     updateField('tags', formData.tags?.filter(t => t !== tag) || [])
   }
 
-  const togglePlugin = (pluginId: string) => {
-    const current = formData.enabledPlugins || []
-    updateField(
-      'enabledPlugins',
-      current.includes(pluginId)
-        ? current.filter(id => id !== pluginId)
-        : [...current, pluginId]
-    )
-  }
-
-  const toggleSkill = (skillId: string) => {
-    const current = formData.enabledSkills || []
-    updateField(
-      'enabledSkills',
-      current.includes(skillId)
-        ? current.filter(id => id !== skillId)
-        : [...current, skillId]
-    )
-  }
-
   const applyTemplate = (templateId: string) => {
     const template = PROMPT_TEMPLATES.find(t => t.id === templateId)
     if (template) {
@@ -146,11 +115,7 @@ export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCre
     switch (currentStep) {
       case 0: // 基础信息
         return Boolean(formData.name && formData.specialty && formData.description)
-      case 1: // 插件
-      case 2: // 技能
-      case 4: // 知识库
-        return true
-      case 3: // 核心指令
+      case 1: // 核心指令
         return Boolean(formData.systemPrompt)
       default:
         return true
@@ -158,7 +123,7 @@ export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCre
   }, [currentStep, formData])
 
   const handleNext = () => {
-    if (currentStep < 5) {
+    if (currentStep < 2) {
       setCurrentStep(currentStep + 1)
     }
   }
@@ -182,10 +147,7 @@ export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCre
       specialty: formData.specialty,
       description: formData.description,
       tags: formData.tags || [],
-      enabledPlugins: formData.enabledPlugins || [],
-      enabledSkills: formData.enabledSkills || [],
       systemPrompt: formData.systemPrompt,
-      knowledgeFiles: formData.knowledgeFiles || []
     })
 
     // Reset form
@@ -196,10 +158,7 @@ export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCre
       specialty: '',
       description: '',
       tags: [],
-      enabledPlugins: [],
-      enabledSkills: [],
       systemPrompt: '',
-      knowledgeFiles: []
     })
     setCurrentStep(0)
   }
@@ -316,113 +275,6 @@ export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCre
       case 1:
         return (
           <div className="step-content">
-            <h3 className="step-title">选择插件</h3>
-            <p className="step-subtitle">
-              已选择 {formData.enabledPlugins?.length || 0} 个插件
-            </p>
-
-            <div className="plugins-grid">
-              {pluginsStore.installedPlugins.map(plugin => {
-                const isEnabled = formData.enabledPlugins?.includes(plugin.id)
-                return (
-                  <div
-                    key={plugin.id}
-                    className={`plugin-select-card ${isEnabled ? 'selected' : ''}`}
-                    onClick={() => togglePlugin(plugin.id)}
-                  >
-                    <div className="plugin-select-header">
-                      <div
-                        className="plugin-select-icon"
-                        style={{ backgroundColor: plugin.iconColor }}
-                      >
-                        {plugin.iconText}
-                      </div>
-                      <Switch
-                        checked={isEnabled}
-                        onChange={(checked, e) => {
-                          e.stopPropagation()
-                          togglePlugin(plugin.id)
-                        }}
-                      />
-                    </div>
-                    <h4 className="plugin-select-name">{plugin.name}</h4>
-                    <p className="plugin-select-desc">{plugin.description}</p>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )
-
-      case 2:
-        const ggsSkills = skillsStore.ggsSkills
-        const cgsSkills = skillsStore.cgsSkills
-        return (
-          <div className="step-content">
-            <h3 className="step-title">配置技能</h3>
-            <p className="step-subtitle">
-              已选择 {formData.enabledSkills?.length || 0} 个技能
-            </p>
-
-            <div className="skills-section">
-              <h4 className="skills-section-title">GGS 技能 (国际站)</h4>
-              <div className="skills-list">
-                {ggsSkills.map(skill => {
-                  const isEnabled = formData.enabledSkills?.includes(skill.id)
-                  return (
-                    <div key={skill.id} className="skill-select-item">
-                      <div className="skill-select-content">
-                        <div className="skill-select-header">
-                          <h4 className="skill-select-name">{skill.name}</h4>
-                          <Tag color="blue">GGS</Tag>
-                        </div>
-                        <p className="skill-select-desc">{skill.description}</p>
-                        <div className="skill-triggers">
-                          触发词: {skill.triggers.slice(0, 3).join(', ')}
-                        </div>
-                      </div>
-                      <Switch
-                        checked={isEnabled}
-                        onChange={() => toggleSkill(skill.id)}
-                      />
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-
-            <div className="skills-section">
-              <h4 className="skills-section-title">CGS 技能 (中国站)</h4>
-              <div className="skills-list">
-                {cgsSkills.map(skill => {
-                  const isEnabled = formData.enabledSkills?.includes(skill.id)
-                  return (
-                    <div key={skill.id} className="skill-select-item">
-                      <div className="skill-select-content">
-                        <div className="skill-select-header">
-                          <h4 className="skill-select-name">{skill.name}</h4>
-                          <Tag color="orange">CGS</Tag>
-                        </div>
-                        <p className="skill-select-desc">{skill.description}</p>
-                        <div className="skill-triggers">
-                          触发词: {skill.triggers.slice(0, 3).join(', ')}
-                        </div>
-                      </div>
-                      <Switch
-                        checked={isEnabled}
-                        onChange={() => toggleSkill(skill.id)}
-                      />
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-        )
-
-      case 3:
-        return (
-          <div className="step-content">
             <h3 className="step-title">核心指令</h3>
             <p className="step-subtitle">定义专家的行为准则和回答风格</p>
 
@@ -459,45 +311,7 @@ export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCre
           </div>
         )
 
-      case 4:
-        return (
-          <div className="step-content">
-            <h3 className="step-title">知识库（可选）</h3>
-            <p className="step-subtitle">上传文档以增强专家的专业知识</p>
-
-            <div className="form-group">
-              <Upload
-                fileList={formData.knowledgeFiles}
-                onChange={({ fileList }) => updateField('knowledgeFiles', fileList)}
-                beforeUpload={() => false}
-                accept=".md,.txt,.pdf,.doc,.docx"
-                multiple
-              >
-                <Button icon={<UploadOutlined />} block>
-                  上传文档（支持 .md, .txt, .pdf）
-                </Button>
-              </Upload>
-              <span className="form-hint">
-                文档将用于增强专家的知识库，支持 RAG 检索
-              </span>
-            </div>
-
-            {formData.knowledgeFiles && formData.knowledgeFiles.length > 0 && (
-              <div className="files-list">
-                {formData.knowledgeFiles.map((file, idx) => (
-                  <div key={idx} className="file-item">
-                    <span>{file.name}</span>
-                    <span className="file-size">
-                      {((file.size || 0) / 1024).toFixed(1)} KB
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )
-
-      case 5:
+      case 2:
         return (
           <div className="step-content">
             <h3 className="step-title">确认创建</h3>
@@ -532,18 +346,7 @@ export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCre
               </div>
 
               <div className="preview-section">
-                <strong>插件</strong>
-                <p>{formData.enabledPlugins?.length || 0} 个已启用</p>
-              </div>
-
-              <div className="preview-section">
-                <strong>技能</strong>
-                <p>{formData.enabledSkills?.length || 0} 个已启用</p>
-              </div>
-
-              <div className="preview-section">
-                <strong>知识库</strong>
-                <p>{formData.knowledgeFiles?.length || 0} 个文档</p>
+                <p>仅保存本地专家资料和提示词。插件、技能绑定和知识库未接入。</p>
               </div>
             </div>
           </div>
@@ -568,10 +371,7 @@ export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCre
           current={currentStep}
           items={[
             { title: '基础信息' },
-            { title: '插件' },
-            { title: '技能' },
             { title: '核心指令' },
-            { title: '知识库' },
             { title: '确认' }
           ]}
           className="expert-create-steps"
@@ -586,7 +386,7 @@ export default function ExpertCreateModal({ open, onClose, onCreate }: ExpertCre
             {currentStep > 0 && (
               <Button onClick={handlePrev}>上一步</Button>
             )}
-            {currentStep < 5 ? (
+            {currentStep < 2 ? (
               <Button
                 type="primary"
                 onClick={handleNext}

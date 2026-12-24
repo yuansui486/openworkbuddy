@@ -1,25 +1,19 @@
 import React from 'react'
-import { Card, Form, Select, Switch, Radio, Button, message, Space } from 'antd'
+import { Card, Form, Select, Switch, Radio, Button, Space } from 'antd'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 
 export default function PreferencesSettings() {
   const settingsStore = useSettingsStore()
   const [form] = Form.useForm()
 
-  const handleSave = (values: any) => {
-    console.log('保存偏好设置:', values)
-    message.success('偏好设置已保存')
-  }
-
   return (
     <div>
-      <h2 style={{ marginBottom: 24 }}>偏好设置</h2>
+      <h2 style={{ marginBottom: 24 }}>偏好设置（未接入，无法保存）</h2>
 
       <Card title="外观" style={{ marginBottom: 16 }}>
-        <Form
+        <Form disabled
           form={form}
           layout="vertical"
-          onFinish={handleSave}
           initialValues={{
             theme: settingsStore.theme,
             language: 'zh-CN',
@@ -57,7 +51,7 @@ export default function PreferencesSettings() {
       </Card>
 
       <Card title="行为" style={{ marginBottom: 16 }}>
-        <Form
+        <Form disabled
           layout="vertical"
           initialValues={{
             autoSave: true,
@@ -80,10 +74,10 @@ export default function PreferencesSettings() {
       </Card>
 
       <Space>
-        <Button type="primary" onClick={() => form.submit()}>
+        <Button type="primary" disabled>
           保存
         </Button>
-        <Button onClick={() => form.resetFields()}>
+        <Button disabled>
           重置
         </Button>
       </Space>

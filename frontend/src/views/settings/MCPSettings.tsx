@@ -18,8 +18,8 @@ export default function MCPSettings() {
     setTestingLLM(true)
     try {
       const values = llmForm.getFieldsValue()
-      const success = await testConnection(values)
-      if (success) {
+      const { ok } = await testConnection(values)
+      if (ok) {
         message.success('LLM 接口连接成功！')
       } else {
         message.error('连接失败，请检查配置')
