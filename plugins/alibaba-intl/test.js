@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
-const { writeFile, copyFile, mkdir, mkdtemp, rm } = require("node:fs/promises");
+const { readFile, writeFile, copyFile, mkdir, mkdtemp, rm } = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { loadPlugin } = require("../../src/core/ext/plugins");
@@ -28,7 +28,6 @@ async function offlineGateway(root) {
   const card = { cardTypeValue: 2, paramsMap: { productId: "8" } };
   const solution = { name: "A", orderUrl: "omitted", discountFreight: { amount: "7", currency: "USD" }, transportTime: { minDays: 1 } };
   const results = new Map([
-    ["rfq-aw-search", { data: { items: [{ rfqId: "ID1abc" }, { rfqId: 7 }] } }],
     ["rfq-quote-history-search", { data: { list: [{ rfqId: 7, quoteId: 9 }] } }],
     ["rfq-detail-search", { data: { items: [{ rfqId: 7 }] } }],
     ["rfq-detail-search-batch", { data: { successMap: { ID1abc: {} } } }],
@@ -50,8 +49,39 @@ async function offlineGateway(root) {
   ]);
   try {
     process.env.PLUGIN_DATA = root;
-    await rotate();
+    const query = (name, args) => seller.query(name, args);
+    const secret = randomUUID();
+    const expired = JSON.stringify({ accessToken: randomUUID(), expiresAt: Date.now() - 1000 });
+    await writeFile(sessionFile, expired);
+    let requests = 0;
+    global.fetch = async () => {
+      requests++;
+      return new Response("sgcookie=" + secret, { status: 401 });
+    };
+    const requiresLogin = error => error.code === "ACCIO_LOCAL_AUTH" && error.requiresLogin === true
+      && /重新登录.*seller-session\.json/.test(error.message) && !error.message.includes(secret);
+    await assert.rejects(query("shop_categories"), requiresLogin);
+    assert.equal(await seller.isAuthorized(), false);
+    assert.equal(requests, 0);
+    assert.equal(await readFile(sessionFile, "utf8"), expired);
+
+    const legacy = JSON.stringify({
+      token: randomUUID(), expiresAt: Math.floor(Date.now() / 1000) + 600, refreshToken: secret, sgcookie: secret,
+    });
+    await writeFile(sessionFile, legacy);
+    await assert.rejects(query("shop_categories"), requiresLogin);
+    assert.equal(await seller.isAuthorized(), false);
+    assert.equal(requests, 2);
+    global.fetch = async () => Response.json({ success: false, message: "refresh_token=" + secret }, { status: 503 });
+    await assert.rejects(query("shop_categories"), error =>
+      /HTTP 503/.test(error.message) && !error.requiresLogin && !error.message.includes(secret));
+    assert.equal(await readFile(sessionFile, "utf8"), legacy);
+
+    results.set("rfq-aw-search", {
+      data: { items: [], refreshToken: secret, refresh_token: secret, sgcookie: secret, "Set-Cookie": secret },
+    });
     global.fetch = async (url, options) => {
+      assert.ok(!options.body.includes(secret));
       const { accessToken, request } = JSON.parse(options.body);
       if (url === "https://phoenix-gw.alibaba.com/api/auth/userinfo") {
         return Response.json({ success: true, data: { userLevel: "freeMember" } });
@@ -76,7 +106,12 @@ async function offlineGateway(root) {
       }
       return Response.json({ success: true, data: rpc });
     };
-    const query = (name, args) => seller.query(name, args);
+    assert.deepEqual((await query("rfq_search", { searchText: "lift" })).data, { items: [] });
+    assert.equal(await readFile(sessionFile, "utf8"), legacy);
+    results.set("rfq-aw-search", { data: { items: [{ rfqId: "ID1abc" }, { rfqId: 7 }] } });
+    calls.length = 0;
+    await rotate();
+    console.log("离线授权过期、秒和毫秒有效期、重新登录提示及敏感字段过滤检查通过");
     await assert.rejects(query("rfq_detail", { rfqId: 7 }), /rfq_search/);
     await assert.rejects(query("supplier_verification_detail", { comp_id_list: ["123"] }), /recall/);
     await assert.rejects(query("get_buyer_basic_info", { conversationId }), /im_conversations/);

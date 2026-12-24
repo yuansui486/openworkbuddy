@@ -30,6 +30,12 @@ function authError(message) {
   return Object.assign(new Error(message), { code: "ACCIO_LOCAL_AUTH" });
 }
 
+function loginRequired(reason) {
+  return Object.assign(authError(reason + "，请重新登录并更新本机卖家授权文件 seller-session.json"), {
+    requiresLogin: true,
+  });
+}
+
 async function readToken() {
   const directories = process.env.PLUGIN_DATA ? [process.env.PLUGIN_DATA, localAuthDir] : [localAuthDir];
   const files = directories.flatMap(directory =>
@@ -56,7 +62,7 @@ async function readToken() {
     const expiry = Number(credential.expiresAt);
     const expiresAt = expiry < 1e12 ? expiry * 1000 : expiry;
     if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
-      throw authError("本机国际站卖家授权已过期或有效期无效，请更新本机卖家授权文件");
+      throw loginRequired("本机国际站卖家授权已过期或有效期无效");
     }
     return token;
   }
@@ -64,7 +70,12 @@ async function readToken() {
 }
 
 function redacted(value, token) {
-  return String(value ?? "").replaceAll(token, "[REDACTED]");
+  const text = String(value ?? "").replaceAll(token, "[REDACTED]");
+  // Gateway errors can contain a serialized request or full cookie header.
+  if (/(?:access[_-]?token|refresh[_-]?token|sgcookie|cookie|authorization)["']?\s*[:=]|\bBearer\s+\S/i.test(text)) {
+    return "[REDACTED]";
+  }
+  return text;
 }
 
 function unavailable(message) {
@@ -130,6 +141,9 @@ async function post(endpoint, body, token, signal, id) {
     throw upstreamError("卖家连接器请求失败", { message: detail }, token);
   }
 
+  if (endpoint === "/api/auth/userinfo" && response.status === 401) {
+    throw loginRequired("卖家连接器拒绝当前授权（HTTP 401）");
+  }
   let payload;
   try {
     payload = parseGatewayPayload(raw, response.headers.get("content-type")?.includes("text/event-stream"), id);
@@ -840,7 +854,7 @@ class SellerClient {
       for (const row of result.data) if (row) delete row.prodInfoList;
     }
     return JSON.parse(JSON.stringify(result, (key, value) => {
-      if (/^(accessToken|chatToken|token|authorization|cookie)$/i.test(key)) return undefined;
+      if (/^((?:access|refresh|chat)[_-]?token|token|authorization|(?:sg|set-)?cookie)$/i.test(key)) return undefined;
       return typeof value === "string" ? redacted(value, token) : value;
     }));
   }
