@@ -47,6 +47,24 @@ OpenWorkBuddy 会从本插件的 mcp.json 加载卖家查询，连接器在网�
 | 店铺及商品违规 | shop_violations、product_violations | query_shop_violation_result、query_product_punish_result |
 | 物流订单 | logistics_orders | seller_logistics_oder_list |
 | 交易合同及订单 | trade_orders | queryTradeListMcp |
+| 需求详情、报价明细 | rfq_detail、rfq_quote_detail | rfq-detail-search、rfq-quote-detail |
+| 批量需求与报价明细 | rfq_detail_batch、rfq_quote_detail_batch | rfq-detail-search-batch、rfq-quote-detail-batch |
+| 本人会话的买家信息、店铺知识 | get_buyer_basic_info、query_seller_knowledge | get_buyer_basic_info、query_seller_knowledge |
+| 供应商候选与核验详情 | supplier_verification_recall、supplier_verification_detail | supplier_verification_recall、supplier_verification_detail |
+| 聊天质检与主账号诊断 | chat_quality_detail、account_reply_diagnosis | query_seller_chat_quality_check_detail、query_seller_acct_dim_diag_data |
+| 最近 30 天会话时段、结构化卡片 | im_history_range、query_im_card_info | query_conversation_msg_timeRange、query_im_card_info |
+| 本店单指标圈选与推荐优化品 | products_by_metric、recommended_products | query_products_by_metric_condition、diagnosis_list_recommend_products |
+| 类目风险词、商品订单统计有效性 | list_risk_brand_name、query_valid_orders | list_risk_brand_name、query_valid_orders |
+| 推荐物流线路、运费和时效 | logistics_solutions | icbu_seller_query_lg_solution |
+| 行业买家渠道与人群洞察 | industry_buyer_channel、industry_crowd_insight | data_advisor_industry_buyer_channel、data_advisor_industry_crowd_insight |
+| 店铺流量画像与服务评分 | shop_flow_profile、shop_service_score | data_advisor_shop_flow_profile、data_advisor_shop_service_score |
+| 跨平台热销商品样本 | global_hot_selling_products | global_hot_selling_products |
+
+详情查询使用当前插件进程和授权下的上一步结果。重连或换号后请重新查询列表。网关拒绝权限或工具不可用时会返回 `TOOL_UNAVAILABLE`，空列表和空数据只表示没有取得样本。
+
+- RFQ 先查 `rfq_search` 或 `rfq_quote_history`。数字标识用 rfqId 或 quoteId，ID1 开头的字符串用 encRfqId。批量字段加 s，需求最多 20 条，报价最多 10 条，同批不可混用标识。
+- 用 `im_conversations` 返回的 conversationId 查买家与消息。卡片仅支持历史消息带结构化参数的情形，传 conversationId 和 timestamp，不传聊天凭证。供应商核验先查候选再传 company_id 字符串数组 comp_id_list。
+- `query_valid_orders` 传本店 productId，可选 orderId 须来自本次 `trade_orders`。物流方案只保留前三条线路的价格、币种、时效及相关参考字段。
 
 经营历史以北京时间前天为结束日，返回店铺公司 ID、展示名和每条日报的原始统计日。可传 `expectedShopId` 校验当前授权对应的店铺。覆盖率列出缺失日和未纳入的记录。响应包含指标名称和单位，缺失值留空。店铺展示名资料暂时不可用时，仍可按已验证的公司 ID 采集经营数据。支付金额的币种和倍率待核实。
 
@@ -81,7 +99,7 @@ node plugins/alibaba-intl/test.js
 node plugins/alibaba-intl/test.js --live
 ~~~
 
-第一条检查 OpenWorkBuddy 的 MCP 发现、启动、工具注册和入参限制。第二条使用当前本机账号实际执行只读查询，输出工具名、验证状态及失败原因。
+第一条离线检查 MCP 注册、参数校验、归属、网关响应和错误处理。第二条使用本机账号执行只读查询，输出验证状态及失败原因。仅在运行在线测试时，可将环境变量 `PLUGIN_DATA` 指向已有授权文件的目录，无需复制凭证。
 
 目录里的早期 OAuth 和演示报告保留为研究记录，当前使用流程以本页为准。
 

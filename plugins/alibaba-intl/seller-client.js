@@ -67,6 +67,10 @@ function redacted(value, token) {
   return String(value ?? "").replaceAll(token, "[REDACTED]");
 }
 
+function unavailable(message) {
+  return Object.assign(new Error("TOOL_UNAVAILABLE · " + message), { code: "TOOL_UNAVAILABLE" });
+}
+
 function upstreamError(label, failure, token) {
   const nested = failure?.error ?? failure?.data?.error;
   const code = nested?.errorCode ?? nested?.code ?? failure?.errorCode ?? failure?.code ?? failure?.rc;
@@ -74,7 +78,13 @@ function upstreamError(label, failure, token) {
     ?? failure?.errorMsg ?? failure?.message ?? failure?.msg;
   const detail = [code, message].filter((part) => typeof part === "string" || typeof part === "number")
     .map((part) => redacted(part, token)).join(" · ");
-  return new Error(label + (detail ? "（" + detail.slice(0, 500) + "）" : ""));
+  const summary = label + (detail ? "（" + detail.slice(0, 500) + "）" : "");
+  const missing = /-32601|(?:unknown|no such)[ _-]*tool|tool.*(?:not[ _-]*(?:found|exist|available)|unavailable|does not exist)|method not found|工具.*(?:不存在|不可用|未找到)/i;
+  const denied = /forbidden|unauthori[sz]ed|permission|(?:tool|access)[ _-]*denied|not allowed|no .*credential is connected|无权|权限|未授权|\b(?:401|403|404)\b/i;
+  if (missing.test(summary) || denied.test(summary)) {
+    return unavailable(summary);
+  }
+  return new Error(summary);
 }
 
 function parseGatewayPayload(raw, eventStream, id) {
@@ -97,7 +107,8 @@ function parseGatewayPayload(raw, eventStream, id) {
 }
 
 async function post(endpoint, body, token, signal, id) {
-  const timeout = AbortSignal.timeout(18000);
+  // A product-wide order check can scan 500 days. Stay inside the host's 60 s tool deadline.
+  const timeout = AbortSignal.timeout(body.request?.params?.name === "query_valid_orders" ? 40000 : 18000);
   let response;
   let raw;
   try {
@@ -123,7 +134,7 @@ async function post(endpoint, body, token, signal, id) {
   try {
     payload = parseGatewayPayload(raw, response.headers.get("content-type")?.includes("text/event-stream"), id);
   } catch (error) {
-    if (!response.ok) throw new Error("卖家连接器网关返回 HTTP " + response.status);
+    if (!response.ok) throw upstreamError("卖家连接器网关返回 HTTP " + response.status, {}, token);
     if (error instanceof SyntaxError) throw new Error("卖家连接器网关返回了无效的 JSON");
     throw error;
   }
@@ -166,8 +177,14 @@ async function queryGateway(name, args, token, signal) {
     };
     throw upstreamError("国际站查询失败", failure, token);
   }
+  if (business?.success === undefined && typeof business?.result === "string"
+    && ["supplier_verification_recall", "supplier_verification_detail", "global_hot_selling_products"].includes(name)) {
+    try { business = JSON.parse(business.result); } catch {
+      throw upstreamError("国际站返回无效的结果", { message: business.result }, token);
+    }
+  }
   if (business?.success === false || business?.error) throw upstreamError("国际站查询失败", business, token);
-  if (business?.success !== true) throw new Error("国际站未返回可确认的查询结果");
+  if (business?.success !== true) throw upstreamError("国际站未返回可确认的查询结果", business ?? { message: content }, token);
   return business;
 }
 
@@ -447,10 +464,134 @@ function scopeMarketOpportunities(result, input, currentPage) {
   return { ...result, data, coverage: { currentPage, sourceRows: result.data.length, matchedRows: data.length } };
 }
 
+function validateMetric(args) {
+  const { conditionType, compareType, compareValue, compareValueUpper, targetLevel, gap } = args;
+  if (conditionType === "THRESHOLD_GAP") {
+    if (!targetLevel || gap === undefined || compareType || compareValue !== undefined || compareValueUpper !== undefined) {
+      throw new Error("THRESHOLD_GAP 须传 targetLevel、gap，不能混用范围条件");
+    }
+  } else if (!compareType || compareValue === undefined || gap !== undefined || targetLevel
+    || (compareType === "BETWEEN") !== (compareValueUpper !== undefined) || compareValueUpper < compareValue) {
+    throw new Error("RANGE 须提供 compareType、compareValue，仅 BETWEEN 须提供不小于下界的 compareValueUpper");
+  }
+}
+
+function validateWindow(from, to) {
+  for (const time of [from, to]) {
+    if (time && (!Number.isFinite(dayTimestamp(time.slice(0, 10))) || !/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(time.slice(11)))) {
+      throw new Error("查询日期或时间无效");
+    }
+  }
+  if (from > to) throw new Error("开始时间晚于结束时间");
+}
+
+function detailIds(name, args) {
+  if (!["rfq_detail", "rfq_detail_batch", "rfq_quote_detail", "rfq_quote_detail_batch"].includes(name)) return;
+  const keys = Object.keys(args).filter(key => key !== "language");
+  if (keys.length !== 1) throw new Error("必须且只能传一种 RFQ ID 或报价 ID");
+  const key = keys[0];
+  return { quote: key.startsWith("quote"), ids: [args[key]].flat().map(String) };
+}
+
+function rememberIds(session, name, result) {
+  if (name === "rfq_search" || name === "rfq_quote_history") {
+    const rows = name === "rfq_search" ? result.data?.items : result.data?.list;
+    if (!Array.isArray(rows)) return;
+    for (const row of rows) {
+      for (const id of [row?.rfqId, row?.encRfqId]) {
+        if (aliId(id) || (typeof id === "string" && /^ID1\S+$/.test(id))) session.rfqs.add(String(id));
+      }
+      if (name === "rfq_quote_history" && aliId(row?.quoteId)) session.quotes.add(String(row.quoteId));
+    }
+  }
+  if (name === "trade_orders") {
+    for (const row of result.data.tradeList) if (aliId(row.id)) session.orders.add(String(row.id));
+  }
+}
+
+function accountId(value) {
+  const id = Number(aliId(value));
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("无法确认有效的国际站账号 ID");
+  return id;
+}
+
+function scopeConversations(result, session) {
+  const data = result.data;
+  if (!Array.isArray(data?.conversations)) throw new Error("国际站未返回有效的会话列表");
+  const rows = typeof data.selfLoginId === "string" && data.selfLoginId.trim()
+    ? data.conversations.filter(row => row?.sellerLoginId === data.selfLoginId)
+    : [];
+  for (const row of rows) {
+    if (typeof row.conversationId !== "string" || !row.conversationId.trim()) continue;
+    const previous = session.conversations.get(row.conversationId);
+    const { sellerAliId, contactAliId, sellerLoginId, contactLoginId } = row;
+    const cards = previous && previous.sellerAliId === sellerAliId && previous.contactAliId === contactAliId
+      ? previous.cards : new Map();
+    session.conversations.set(row.conversationId, { sellerAliId, contactAliId, sellerLoginId, contactLoginId, cards });
+  }
+  return { ...result, data: { ...data, conversations: rows } };
+}
+
+// Card parameters must come from structured message metadata, never from message text or the caller.
+function rememberCards(conversation, result) {
+  if (!Array.isArray(result.data?.messages)) return;
+  for (const message of result.data.messages) {
+    const card = message?.baseRequest ?? message?.cardInfo;
+    const timestamp = Number(message?.timestamp);
+    if (!Number.isSafeInteger(timestamp) || !Number.isSafeInteger(card?.cardTypeValue)
+      || !card.paramsMap || typeof card.paramsMap !== "object" || Array.isArray(card.paramsMap)) continue;
+    const from = aliId(message.senderAliId);
+    const seller = aliId(conversation.sellerAliId);
+    const buyer = aliId(conversation.contactAliId);
+    if (!seller || !buyer || ![seller, buyer].includes(from)) continue;
+    const outgoing = from === seller;
+    conversation.cards.set(timestamp, {
+      cardTypeValue: card.cardTypeValue, paramsMap: card.paramsMap, useAgentDescription: true,
+      fromAliId: accountId(from), toAliId: accountId(outgoing ? buyer : seller),
+      fromLoginId: outgoing ? conversation.sellerLoginId : conversation.contactLoginId,
+      toLoginId: outgoing ? conversation.contactLoginId : conversation.sellerLoginId,
+    });
+  }
+}
+
+function scopeSuppliers(result, session, args) {
+  if (args.comp_id_list) {
+    const rows = result.payload?.res;
+    if (!Array.isArray(rows) || rows.some(row => !args.comp_id_list.includes(aliId(row?.company_id ?? row?.comp_id)))) {
+      throw new Error("国际站未返回可核对候选 ID 的供应商详情");
+    }
+    return { success: true, data: { res: rows } };
+  }
+  const candidates = result.payload?.candidates;
+  if (!Array.isArray(candidates)) throw new Error("国际站未返回有效的供应商候选列表");
+  const rows = candidates.slice(0, args.top_k).filter(row => aliId(row?.company_id)).map(row => {
+    const picked = pickScalars(row, ["company_name_en", "company_name_cn", "seller_score"]);
+    copyAlibabaLinks(picked, row, ["company_minisite_url"]);
+    picked.company_id = String(row.company_id);
+    session.suppliers.add(picked.company_id);
+    return picked;
+  });
+  return { success: true, data: { candidates: rows } };
+}
+
+function scopeSolutions(result) {
+  const rows = result.data?.expressSolutions;
+  if (!Array.isArray(rows)) throw new Error("国际站未返回有效的物流方案列表");
+  const expressSolutions = rows.slice(0, 3).map(row => {
+    if (!row || !row.discountFreight || !row.transportTime) throw new Error("物流方案缺少运费或时效信息");
+    return {
+      ...pickScalars(row, ["code", "name", "logisticsType", "minPackageSize", "maxPackageSize"]),
+      ...(typeof row.includeTariff === "boolean" ? { includeTariff: row.includeTariff } : {}),
+      discountFreight: pickScalars(row.discountFreight, ["amount", "currency", "exchangeRateCNY", "exchangeRateUSD"]),
+      transportTime: pickScalars(row.transportTime, ["deliveryByTransportTime", "minDays", "maxDays", "transitTimeMeasure"]),
+    };
+  });
+  return { success: true, data: { expressSolutions } };
+}
+
 class SellerClient {
   constructor() {
-    this.sessionToken = null;
-    this.sellerConversations = new Set();
+    this.session = null;
   }
 
   async isAuthorized() {
@@ -508,6 +649,24 @@ class SellerClient {
       }
     }
     const args = { ...tool.defaults, ...input };
+    const detail = detailIds(name, args);
+    if (name === "products_by_metric") validateMetric(args);
+    if (name === "rfq_search") validateWindow(args.gmtOpenFrom, args.gmtOpenTo);
+    if (name === "rfq_quote_history") validateWindow(args.gmtCreateFrom, args.gmtCreateTo);
+    if (name === "im_history_range") {
+      const now = Date.now();
+      if (args.startTime >= args.endTime || args.startTime < now - 30 * dayMs || args.endTime > now) {
+        throw new Error("请提供最近 30 天内按时间递增的毫秒时间戳");
+      }
+    }
+    if (name === "industry_crowd_insight" && args.nd === "1m" && !args.statDate?.endsWith("-01")) {
+      throw new Error("按自然月查询须提供该月 1 日");
+    }
+    if (name === "shop_flow_profile" || name === "shop_service_score" || name === "industry_crowd_insight") {
+      for (const value of [args.startDate, args.endDate, args.statDate]) {
+        if (value && !Number.isFinite(dayTimestamp(value))) throw new Error("查询日期无效");
+      }
+    }
     if (name === "shop_search_channel_trend") {
       const start = dayTimestamp(args.startDate);
       const end = dayTimestamp(args.endDate);
@@ -517,7 +676,7 @@ class SellerClient {
       if (end - start >= 30 * dayMs) throw new Error("查询范围最长为 30 天");
     }
     if (name === "peer_products") validatePeerDates(args);
-    if (args.queryDate && (name === "product_workbench_metrics" || name === "shop_reply_benchmark")) {
+    if (args.queryDate) {
       const dateText = name === "product_workbench_metrics"
         ? args.queryDate.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")
         : args.queryDate;
@@ -525,9 +684,9 @@ class SellerClient {
       if (dateText.startsWith("0000") || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== dateText) {
         throw new Error("查询日期无效");
       }
-      if (name === "shop_reply_benchmark") {
+      if (name !== "product_workbench_metrics") {
         const today = Date.parse(shanghaiDate.format(new Date()) + "T00:00:00Z");
-        if (today - date.getTime() < 2 * dayMs) throw new Error("回复对标日期最晚为北京时间前两天");
+        if (today - date.getTime() < 2 * dayMs) throw new Error("客服统计日期最晚为北京时间前两天");
       }
     }
     if (name === "rfq_search") {
@@ -548,21 +707,63 @@ class SellerClient {
     }
 
     const token = await readToken();
-    if (token !== this.sessionToken) {
-      this.sessionToken = token;
-      this.sellerConversations.clear();
+    // Capture the session per request. Late results from a previous login cannot seed the new session.
+    if (token !== this.session?.token) {
+      this.session = { token, conversations: new Map(), rfqs: new Set(), quotes: new Set(), suppliers: new Set(), orders: new Set() };
     }
-
+    const session = this.session;
+    if (detail && detail.ids.some(id => !(detail.quote ? session.quotes : session.rfqs).has(id))) {
+      throw new Error("请先用 rfq_search 或 rfq_quote_history 获取对应的 RFQ ID 或报价 ID");
+    }
+    if (name === "supplier_verification_detail" && args.comp_id_list.some(id => !session.suppliers.has(id))) {
+      throw new Error("请先用 supplier_verification_recall 取得候选 company_id");
+    }
+    if (name === "query_valid_orders" && args.orderId && !session.orders.has(args.orderId)) {
+      throw new Error("请先用 trade_orders 获取本店订单 ID");
+    }
+    const conversation = session.conversations.get(args.conversationId);
+    if (args.conversationId && !conversation) {
+      throw new Error("请先用 im_conversations 查询本人作为卖家的会话，并使用返回的会话 ID");
+    }
     if (name === "im_conversations" || name === "im_history") {
       args.domain = "icbu";
       args.limitTimeStamp ??= Date.now();
     }
-    if (name === "im_history" && !this.sellerConversations.has(input.conversationId)) {
-      throw new Error("请先用 im_conversations 查询本人作为卖家的会话，并使用返回的会话 ID");
+    if (name === "im_history_range") {
+      args.domain = "icbu";
+      args.selfAliId = accountId(conversation.sellerAliId);
+    }
+    if (name === "get_buyer_basic_info") {
+      args.selfAliId = accountId(conversation.sellerAliId);
+      args.contactAliId = accountId(conversation.contactAliId);
+      delete args.conversationId;
+    }
+    if (name === "query_im_card_info") {
+      const card = conversation.cards.get(args.timestamp);
+      if (!card) throw unavailable("请先查询本人 im_history，须有对应的结构化卡片参数");
+      args.baseRequest = card;
+      args.aliId = accountId(conversation.sellerAliId);
+      delete args.timestamp;
+      delete args.conversationId;
     }
 
     await requireFreeMember(token, signal);
+    if (name === "account_reply_diagnosis" || name === "query_seller_knowledge") {
+      const self = (await queryShopAccounts(token, signal)).find(account => account?.self === true);
+      if (name === "account_reply_diagnosis") {
+        if (self.admin !== true) throw unavailable("仅登录主账号可查询账号诊断，子账号请用 shop_reply_benchmark");
+        args.aliId = accountId(self.aliId);
+      } else args.selfAliId = accountId(self.aliId);
+    }
     if (Object.hasOwn(args, "productId")) await verifyProduct(args.productId, token, signal);
+    if ((name === "get_buyer_basic_info" || name === "query_seller_knowledge") && args.productId) {
+      args.prod_id = String(args.productId);
+      delete args.productId;
+    }
+    if (name === "query_valid_orders") {
+      args.prodId = args.productId;
+      delete args.productId;
+    }
     const isWorkbenchQuery = name === "product_workbench_metrics" || name === "product_requirements";
     if (isWorkbenchQuery || name === "product_tier_changes") {
       args.prodIds = [args.productId];
@@ -592,8 +793,30 @@ class SellerClient {
         throw new Error("国际站未返回可确认的本店商品工作台结果");
       }
     }
-    if (name === "im_conversations") result = this.scopeConversations(result, token);
+    if (name === "im_conversations") result = scopeConversations(result, session);
+    if ((name === "get_buyer_basic_info" || name === "query_seller_knowledge") && typeof result.data === "string") {
+      try {
+        const data = JSON.parse(result.data);
+        if (data && typeof data === "object") result.data = data;
+      } catch { /* Plain text is also a valid knowledge response. */ }
+      if (result.data?.success === false || result.data?.error) throw upstreamError("国际站查询失败", result.data, token);
+    }
+    if (name === "im_history" || name === "im_history_range") rememberCards(conversation, result);
+    if (name === "supplier_verification_recall" || name === "supplier_verification_detail") {
+      result = scopeSuppliers(result, session, args);
+    }
+    if (name === "global_hot_selling_products") {
+      if (!Array.isArray(result.payload?.result)) throw new Error("国际站未返回有效的跨平台热销样本");
+      result = { success: true, data: result.payload.result.map(row => pickScalars(row,
+        ["source", "title", "title_en", "prod_id", "price", "sales_cnt_30d", "rating_score", "review_cnt"])) };
+    }
+    if (name === "products_by_metric") {
+      if (!Array.isArray(result.value) || result.value.some(id => !aliId(id))) throw new Error("国际站未返回有效的圈选商品 ID");
+      result = { success: true, value: result.value.slice(0, 500) };
+    }
+    if (name === "logistics_solutions") result = scopeSolutions(result);
     if (name === "trade_orders") result = scopeTradeOrders(result, shopAccounts);
+    rememberIds(session, name, result);
     if (name === "category_products" || name === "peer_products") result = scopeRankedProducts(result, name, args.orderBy);
     if (name === "category_stores") result = scopeCategoryStores(result);
     if (name === "shop_search_channel_trend") result = scopeSearchTrend(result, args);
@@ -606,27 +829,20 @@ class SellerClient {
     }
     if (name === "product_tariff_estimate") {
       if (String(result.code) !== "200") throw upstreamError("国际站关税查询失败", result, token);
-      result = { ...result, originCountryCode: input.originCountryCode, destinationCountryCode: input.destinationCountryCode };
+      const fields = ["classifiedHsCode", "hscode", "description", "descriptionCn", "descriptionEn", "digit",
+        "tariffRate", "tariffFormula", "childTariffRateList", "hasUseDefaultRule", "preThresholdTariffRate",
+        "tariffCalculateType", "useDefaultRuleReason", "regulatoryCertificateInfo", "rules", "currency", "unit"];
+      result = { success: true, code: result.code, data: JSON.parse(JSON.stringify(result.data ?? null, fields)),
+        originCountryCode: input.originCountryCode, destinationCountryCode: input.destinationCountryCode };
     }
     if (name === "market_opportunities") result = scopeMarketOpportunities(result, input, args.currentPage);
     if (name === "market_country_rank" && !input.includeProductExamples && Array.isArray(result.data)) {
       for (const row of result.data) if (row) delete row.prodInfoList;
     }
-    return JSON.parse(JSON.stringify(result, (_, value) => typeof value === "string" ? redacted(value, token) : value));
-  }
-
-  scopeConversations(result, token) {
-    const data = result.data;
-    if (!Array.isArray(data?.conversations)) throw new Error("国际站未返回有效的会话列表");
-    const rows = data.selfLoginId
-      ? data.conversations.filter((row) => row?.sellerLoginId === data.selfLoginId)
-      : [];
-    if (this.sessionToken === token && rows.length) {
-      for (const row of rows) {
-        if (typeof row.conversationId === "string") this.sellerConversations.add(row.conversationId);
-      }
-    }
-    return { ...result, data: { ...data, conversations: rows } };
+    return JSON.parse(JSON.stringify(result, (key, value) => {
+      if (/^(accessToken|chatToken|token|authorization|cookie)$/i.test(key)) return undefined;
+      return typeof value === "string" ? redacted(value, token) : value;
+    }));
   }
 }
 
