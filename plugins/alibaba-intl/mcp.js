@@ -10,6 +10,14 @@ const pending = new Map();
 const supportedVersions = new Set(["2024-11-05", "2025-03-26", "2025-06-18"]);
 const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 
+const refreshTimer = setInterval(() => {
+  SellerClient.checkAuthorizationExpiry().catch(error => {
+    if (error.requiresLogin) console.warn("国际站卖家授权失效，请重新登录并更新本机卖家授权文件");
+  });
+}, 30 * 60 * 1000);
+refreshTimer.unref();
+input.once("close", () => clearInterval(refreshTimer));
+
 function send(message) {
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
 }

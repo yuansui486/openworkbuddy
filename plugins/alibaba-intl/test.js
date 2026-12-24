@@ -2,12 +2,208 @@
 
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
-const { readFile, writeFile, copyFile, mkdir, mkdtemp, rm } = require("node:fs/promises");
+const { readFile, writeFile, copyFile, mkdir, mkdtemp, rm, rename, utimes, readdir } = require("node:fs/promises");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
 const os = require("node:os");
 const path = require("node:path");
 const { loadPlugin } = require("../../src/core/ext/plugins");
 const { McpManager } = require("../../src/agent/mcp");
 const { tools, shopHistoryMetrics } = require("./seller-tools");
+
+async function offlineRefresh(root) {
+  const SellerClient = require("./seller-client");
+  const checkExpiry = SellerClient.checkAuthorizationExpiry;
+  const savedFetch = global.fetch;
+  const savedWarn = console.warn;
+  const savedDir = process.env.PLUGIN_DATA;
+  const threshold = "ALIBABA_TOKEN_REFRESH_THRESHOLD_MINUTES";
+  const savedThreshold = process.env[threshold];
+  const dir = await mkdtemp(path.join(root, "auth-"));
+  const file = path.join(dir, "seller-session.json");
+  const legacy = path.join(dir, "accio-token.json");
+  const warnings = [];
+  const seller = new SellerClient();
+  const hour = 3600000;
+  const fresh = () => ({
+    accessToken: randomUUID(), refreshToken: randomUUID(), expiresAt: Date.now() + 6 * hour, sgcookie: randomUUID(),
+  });
+  const near = () => ({ ...fresh(), expiresAt: Date.now() + hour });
+  const write = data => writeFile(file, JSON.stringify(data));
+  const read = () => readFile(file, "utf8");
+  const member = () => Response.json({ success: true, data: { userLevel: "freeMember" } });
+  const calls = [];
+  let reply;
+  let userinfo = member;
+  const count = () => calls.filter(call => call.url.endsWith("/refresh_token")).length;
+  try {
+    process.env.PLUGIN_DATA = dir;
+    delete process.env[threshold];
+    console.warn = (...args) => warnings.push(args.join(" "));
+    global.fetch = async (url, options) => {
+      const body = JSON.parse(options.body);
+      calls.push({ url, body, method: options.method, redirect: options.redirect });
+      if (url === "https://phoenix-gw.alibaba.com/api/auth/refresh_token") return reply();
+      assert.equal(url, "https://phoenix-gw.alibaba.com/api/auth/userinfo");
+      assert.deepEqual(Object.keys(body), ["accessToken"]);
+      return userinfo();
+    };
+    const original = fresh();
+    await write(original);
+    assert.ok(await seller.isAuthorized());
+    assert.equal(count(), 0);
+    const old = near();
+    const compat = { token: old.accessToken, refreshToken: old.refreshToken, sgcookie: old.sgcookie,
+      expiresAt: Math.floor(old.expiresAt / 1000), note: "keep" };
+    await write(compat);
+    await rename(file, legacy);
+    process.env[threshold] = "15";
+    assert.ok(await seller.isAuthorized());
+    assert.equal(count(), 0);
+    delete process.env[threshold];
+    const next = fresh();
+    next.expiresAt = Math.floor(next.expiresAt / 1000);
+    reply = () => Response.json({ success: true, data: next });
+    calls.length = 0;
+    assert.ok((await Promise.all(Array.from({ length: 12 }, () => new SellerClient().isAuthorized()))).every(Boolean));
+    assert.equal(count(), 1);
+    assert.equal(calls[0].method, "POST");
+    assert.equal(calls[0].redirect, "error");
+    assert.deepEqual(Object.keys(calls[0].body).sort(), ["accessToken", "refreshToken"]);
+    assert.ok(calls[0].body.accessToken === old.accessToken && calls[0].body.refreshToken === old.refreshToken);
+    assert.ok(calls.slice(1).every(call => call.body.accessToken === next.accessToken));
+    assert.deepEqual(await readdir(dir), ["accio-token.json"]);
+    await rename(legacy, file);
+    const saved = JSON.parse(await read());
+    assert.ok(saved.accessToken === next.accessToken && saved.token === next.accessToken
+      && saved.refreshToken === next.refreshToken && saved.sgcookie === next.sgcookie);
+    assert.equal(saved.note, "keep");
+    assert.equal(saved.expiresAt, next.expiresAt * 1000);
+
+    const expired = { ...near(), expiresAt: Date.now() - 1000 };
+    await write(expired);
+    const renewed = fresh();
+    delete renewed.sgcookie;
+    reply = () => Response.json(renewed);
+    await writeFile(file + ".lock", "stale");
+    const past = new Date(Date.now() - 90000);
+    await utimes(file + ".lock", past, past);
+    assert.ok(await seller.isAuthorized());
+    const stored = JSON.parse(await read());
+    assert.equal(stored.expiresAt, renewed.expiresAt);
+    assert.ok(stored.sgcookie === expired.sgcookie && stored.accessToken === renewed.accessToken);
+
+    const rejected = () => new Response("", { status: 401 });
+    for (const denial of [rejected, () => Response.json({ success: false, code: "UNAUTHORIZED" }),
+      () => Response.json({ success: false, data: { code: 401 } })]) {
+      await write(fresh());
+      calls.length = 0;
+      const replacement = fresh();
+      reply = () => Response.json(replacement);
+      userinfo = () => calls.length === 1 ? denial() : member();
+      assert.ok(await seller.isAuthorized());
+      assert.equal(count(), 1);
+      assert.equal(calls.length, 3);
+      assert.ok(calls[2].body.accessToken === replacement.accessToken);
+    }
+    userinfo = rejected;
+    reply = () => Response.json(fresh());
+    calls.length = 0;
+    await assert.rejects(seller.query("shop_categories"), /重新登录/);
+    assert.equal(count(), 1);
+    assert.equal(calls.length, 3);
+    userinfo = member;
+
+    const failing = near();
+    const secrets = [failing.accessToken, failing.refreshToken, failing.sgcookie];
+    const safe = text => secrets.every(secret => !text.includes(secret));
+    await write(failing);
+    calls.length = 0;
+    reply = () => Response.json({ message: secrets.join(" ") }, { status: 503 });
+    const realNow = Date.now;
+    let now = realNow();
+    try {
+      Date.now = () => now;
+      assert.ok(await seller.isAuthorized());
+      assert.ok(await seller.isAuthorized());
+      assert.equal(count(), 1);
+      assert.ok(calls.at(-1).body.accessToken === failing.accessToken);
+      assert.ok(await read() === JSON.stringify(failing));
+      assert.equal(warnings.length, 1);
+      for (const seconds of [5, 15, 30, 60, 60]) {
+        const before = count();
+        now += seconds * 1000 - 1;
+        await checkExpiry();
+        assert.equal(count(), before);
+        now += 1;
+        await checkExpiry();
+        assert.equal(count(), before + 1);
+      }
+    } finally {
+      Date.now = realNow;
+    }
+    userinfo = () => Response.json({ success: false, message: secrets.join(" ") }, { status: 503 });
+    await assert.rejects(seller.query("shop_categories"), error => /HTTP 503/.test(error.message) && safe(error.message));
+    userinfo = member;
+    await write({ ...failing, expiresAt: Date.now() - 1000 });
+    reply = () => { throw new Error(secrets.join(" ")); };
+    const login = error => error.requiresLogin && /重新登录/.test(error.message) && safe(error.message);
+    await assert.rejects(seller.query("shop_categories"), login);
+    assert.ok(safe(warnings.join(" ")));
+    calls.length = 0;
+    await write({ ...expired, refreshToken: undefined });
+    await assert.rejects(checkExpiry(), error => login(error) && /refreshToken/.test(error.message));
+    assert.equal(count(), 0);
+    for (const key of ["accessToken", "refreshToken", "expiresAt"]) {
+      const bad = fresh();
+      delete bad[key];
+      reply = () => Response.json(bad);
+      const input = { ...expired, accessToken: randomUUID() };
+      await write(input);
+      await assert.rejects(checkExpiry(), login);
+      assert.ok(await read() === JSON.stringify(input));
+    }
+    assert.equal(count(), 3);
+    await writeFile(file, "{");
+    await assert.rejects(checkExpiry(), /JSON/);
+    assert.equal(await read(), "{");
+    const manual = fresh();
+    await write(near());
+    reply = async () => {
+      await write(manual);
+      return Response.json(fresh());
+    };
+    assert.ok(await seller.isAuthorized());
+    assert.ok(calls.at(-1).body.accessToken === manual.accessToken);
+    assert.ok(await read() === JSON.stringify(manual));
+    assert.deepEqual(await readdir(dir), ["seller-session.json"]);
+
+    // Separate Node processes share only the temporary file, never a network connection.
+    await write(near());
+    const child = `
+      global.fetch = async () => {
+        process.stdout.write("refresh");
+        await new Promise(resolve => setTimeout(resolve, 250));
+        return Response.json({accessToken: crypto.randomUUID(), refreshToken: crypto.randomUUID(), expiresAt: Date.now() + 86400000});
+      };
+      require("./seller-client").checkAuthorizationExpiry().catch(() => { process.exitCode = 1; });
+    `;
+    const launch = () => promisify(execFile)(process.execPath, ["-e", child], { cwd: __dirname, timeout: 15000 });
+    const children = await Promise.all([launch(), launch(), launch()]);
+    assert.equal(children.map(child => child.stdout).join(""), "refresh");
+    assert.ok(children.every(child => !child.stderr));
+    assert.ok(JSON.parse(await read()).expiresAt > Date.now() + 2 * hour);
+    assert.deepEqual(await readdir(dir), ["seller-session.json"]);
+    console.log("离线续期、写回、401 重试、退避、脱敏和跨进程互斥检查通过");
+  } finally {
+    global.fetch = savedFetch;
+    console.warn = savedWarn;
+    if (savedDir === undefined) delete process.env.PLUGIN_DATA;
+    else process.env.PLUGIN_DATA = savedDir;
+    if (savedThreshold === undefined) delete process.env[threshold];
+    else process.env[threshold] = savedThreshold;
+  }
+}
 
 // Exercise the real client with a temporary, isolated authorization directory and no network.
 async function offlineGateway(root) {
@@ -66,7 +262,7 @@ async function offlineGateway(root) {
     assert.equal(await readFile(sessionFile, "utf8"), expired);
 
     const legacy = JSON.stringify({
-      token: randomUUID(), expiresAt: Math.floor(Date.now() / 1000) + 600, refreshToken: secret, sgcookie: secret,
+      token: randomUUID(), expiresAt: Math.floor(Date.now() / 1000) + 600, sgcookie: secret,
     });
     await writeFile(sessionFile, legacy);
     await assert.rejects(query("shop_categories"), requiresLogin);
@@ -310,6 +506,7 @@ async function run() {
       await rejects("shop_categories", {}, /找不到本机国际站卖家授权文件/);
       await rejects("shop_data_snapshot", {}, /找不到本机国际站卖家授权文件/);
       console.log("隔离环境中的缺失授权检查通过");
+      await offlineRefresh(root);
       await offlineGateway(root);
       return;
     }

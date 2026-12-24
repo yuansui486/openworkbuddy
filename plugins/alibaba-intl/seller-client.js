@@ -1,12 +1,17 @@
 "use strict";
 
-const { randomUUID } = require("node:crypto");
-const { readFile } = require("node:fs/promises");
+const { createHash, randomUUID } = require("node:crypto");
+const { lstat, open, readFile, rename, unlink } = require("node:fs/promises");
 const path = require("node:path");
+const { setTimeout: delay } = require("node:timers/promises");
 const { byName, validateInput, peerMetricFields, shopHistoryMetrics } = require("./seller-tools");
 
 const GATEWAY = "https://phoenix-gw.alibaba.com";
 const localAuthDir = path.join(__dirname, ".auth");
+const refreshBackoffMs = [5000, 15000, 30000, 60000];
+const refreshInFlight = new Map();
+const refreshFailures = new Map();
+
 const shanghaiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", dateStyle: "short" });
 const dayMs = 24 * 60 * 60 * 1000;
 const categoryProductFields = ["prodName", "prodId", "supplierCnName", "statDate", "countryId", "cateName"];
@@ -26,53 +31,194 @@ const ratingFields = ["starRatingEnabled", "statDate", "finalStar", "displayLeve
   "thresholdList", "title", "completed", "relation", "thresholdValue", "value", "unitType", "unitName",
   "valueType", "displayText", "alert", "down", "description", "lastRatingValue", "scoreDelta"];
 
+/** @param {string} message */
 function authError(message) {
   return Object.assign(new Error(message), { code: "ACCIO_LOCAL_AUTH" });
 }
 
+/** @param {string} reason */
 function loginRequired(reason) {
   return Object.assign(authError(reason + "，请重新登录并更新本机卖家授权文件 seller-session.json"), {
     requiresLogin: true,
   });
 }
 
-async function readToken() {
+/** @param {unknown} value */
+function nonempty(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+/** @param {unknown} value */
+function expiryMs(value) {
+  const n = typeof value === "number" || nonempty(value) ? Number(value) : NaN;
+  const ms = n < 1e12 ? n * 1000 : n;
+  if (!Number.isSafeInteger(ms) || ms <= 0 || ms > 8.64e15) throw loginRequired("本机卖家授权有效期无效");
+  return ms;
+}
+
+/** @param {string} file */
+async function loadCredential(file) {
+  const raw = await readFile(file, "utf8");
+  let fields;
+  try {
+    fields = JSON.parse(raw.replace(/^\uFEFF/, ""));
+  } catch {
+    throw authError("本机国际站卖家授权文件不是有效的 JSON");
+  }
+  const accessToken = fields?.accessToken || fields?.token;
+  if (!nonempty(accessToken)) throw authError("本机国际站卖家授权缺少 accessToken");
+  const version = createHash("sha256").update(raw).digest("hex");
+  return { file, fields, accessToken, expiresAt: expiryMs(fields.expiresAt), version };
+}
+
+/** @typedef {Awaited<ReturnType<typeof loadCredential>>} Credential */
+
+async function findCredential() {
   const directories = process.env.PLUGIN_DATA ? [process.env.PLUGIN_DATA, localAuthDir] : [localAuthDir];
-  const files = directories.flatMap(directory =>
-    ["seller-session.json", "accio-token.json"].map(name => path.join(directory, name)));
-
-  for (const file of files) {
-    let raw;
-    try {
-      raw = await readFile(file, "utf8");
-    } catch (error) {
-      if (error.code === "ENOENT") continue;
-      throw authError("无法读取本机国际站卖家授权文件（" + error.code + "）");
+  for (const directory of directories) {
+    for (const name of ["seller-session.json", "accio-token.json"]) {
+      try {
+        return await loadCredential(path.resolve(directory, name));
+      } catch (error) {
+        if (error.code === "ENOENT") continue;
+        if (error.code === "ACCIO_LOCAL_AUTH") throw error;
+        throw authError("无法读取本机国际站卖家授权文件");
+      }
     }
-
-    let credential;
-    try {
-      credential = JSON.parse(raw.replace(/^\uFEFF/, ""));
-    } catch {
-      throw authError("本机国际站卖家授权文件不是有效的 JSON");
-    }
-
-    const token = credential?.accessToken || credential?.token;
-    if (typeof token !== "string" || !token.trim()) throw authError("本机国际站卖家授权缺少 accessToken");
-    const expiry = Number(credential.expiresAt);
-    const expiresAt = expiry < 1e12 ? expiry * 1000 : expiry;
-    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
-      throw loginRequired("本机国际站卖家授权已过期或有效期无效");
-    }
-    return token;
   }
   throw authError("找不到本机国际站卖家授权文件 seller-session.json");
 }
 
-function redacted(value, token) {
-  const text = String(value ?? "").replaceAll(token, "[REDACTED]");
+/** @param {string} file */
+async function acquireRefreshLock(file) {
+  const lock = file + ".lock";
+  const owner = randomUUID();
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline) {
+    try {
+      const handle = await open(lock, "wx", 0o600);
+      try { await handle.writeFile(owner); } finally { await handle.close(); }
+      return async () => {
+        if (await readFile(lock, "utf8") === owner) await unlink(lock);
+      };
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      try {
+        if (Date.now() - (await lstat(lock)).mtimeMs > 60000) await unlink(lock);
+      } catch (checkError) {
+        if (checkError.code !== "ENOENT") throw checkError;
+      }
+      await delay(100);
+    }
+  }
+  throw authError("等待卖家授权续期超时");
+}
+
+/** @param {Credential} current */
+async function requestRefresh(current) {
+  const { fields, accessToken } = current;
+  const response = await fetch(GATEWAY + "/api/auth/refresh_token", {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ accessToken, refreshToken: fields.refreshToken }),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw authError("续期请求失败");
+  }
+  /** @type {Record<string, any>} */
+  const payload = await response.json();
+  const next = payload?.data ?? payload;
+  if (payload?.success === false || payload?.error || next?.success === false || next?.error
+    || !nonempty(next?.accessToken) || !nonempty(next?.refreshToken)) throw authError("续期响应无效");
+  const expiresAt = expiryMs(next.expiresAt);
+  if (expiresAt <= Date.now()) throw authError("续期响应已过期");
+  const updated = { ...fields, accessToken: next.accessToken, refreshToken: next.refreshToken, expiresAt };
+  if (Object.hasOwn(fields, "token")) updated.token = next.accessToken;
+  if (nonempty(next.sgcookie)) updated.sgcookie = next.sgcookie;
+  return updated;
+}
+
+/** @param {Credential} current */
+async function rotateCredential(current) {
+  const { file, version } = current;
+  const release = await acquireRefreshLock(file);
+  try {
+    // Another process may have rotated both tokens while we waited.
+    const latest = await loadCredential(file);
+    if (latest.version !== version) return latest;
+    const stat = await lstat(file);
+    if (!stat.isFile() || !(stat.mode & 0o200)) throw authError("卖家授权文件不可写");
+    const temp = file + "." + randomUUID() + ".tmp";
+    const handle = await open(temp, "wx", stat.mode & 0o600);
+    try {
+      try {
+        const updated = await requestRefresh(current);
+        await handle.writeFile(JSON.stringify(updated, null, 2) + "\n");
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      // A manual login is independent of the plugin's lock. Never overwrite it.
+      const beforeWrite = await loadCredential(file);
+      if (beforeWrite.version !== version) return beforeWrite;
+      await rename(temp, file);
+    } finally {
+      await unlink(temp).catch(() => {});
+    }
+    return await loadCredential(file);
+  } finally {
+    await release().catch(() => {});
+  }
+}
+
+/** @param {Credential} current */
+async function refresh(current) {
+  const { file, version } = current;
+  if (refreshInFlight.has(file)) return refreshInFlight.get(file);
+  const previous = refreshFailures.get(file);
+  const attempt = previous?.version === version ? previous.attempt : 0;
+  if (attempt && previous.retryAt > Date.now()) return current;
+  const task = rotateCredential(current).then(result => {
+    refreshFailures.delete(file);
+    return result;
+  }).catch(() => {
+    // Never propagate response bodies, parser diagnostics or request details.
+    const retryAt = Date.now() + refreshBackoffMs[Math.min(attempt, refreshBackoffMs.length - 1)];
+    refreshFailures.set(file, { version, retryAt, attempt: attempt + 1 });
+    console.warn("国际站卖家授权自动续期失败，已保留原文件");
+    return current;
+  }).finally(() => refreshInFlight.delete(file));
+  refreshInFlight.set(file, task);
+  return task;
+}
+
+/** @param {Credential} [rejected] Credential rejected by userinfo, if any. */
+async function readCredential(rejected) {
+  const current = rejected ?? await findCredential();
+  const minutes = Number(process.env.ALIBABA_TOKEN_REFRESH_THRESHOLD_MINUTES?.trim() || 120);
+  const threshold = Number.isFinite(minutes) && minutes >= 0 ? minutes : 120;
+  const expired = current.expiresAt <= Date.now();
+  if (!rejected && !expired && current.expiresAt - Date.now() >= threshold * 60000) return current;
+  if (!nonempty(current.fields.refreshToken)) {
+    if (expired || rejected) throw loginRequired("卖家授权已过期或失效且缺少 refreshToken");
+    return current;
+  }
+  const result = await refresh(current);
+  if (result.expiresAt <= Date.now() || (rejected && result.version === rejected.version)) {
+    throw loginRequired("卖家授权已过期或失效且续期失败");
+  }
+  return result;
+}
+
+function redacted(value, credential) {
+  let text = String(value ?? "");
+  const { accessToken, fields } = credential;
+  for (const secret of [accessToken, fields.token, fields.refreshToken, fields.sgcookie]) {
+    if (typeof secret === "string" && secret) text = text.replaceAll(secret, "[REDACTED]");
+  }
   // Gateway errors can contain a serialized request or full cookie header.
-  if (/(?:access[_-]?token|refresh[_-]?token|sgcookie|cookie|authorization)["']?\s*[:=]|\bBearer\s+\S/i.test(text)) {
+  if (/(?:access[_-]?token|refresh[_-]?token|\btoken|sgcookie|cookie|authorization)["']?\s*[:=]|\bBearer\s+\S/i.test(text)) {
     return "[REDACTED]";
   }
   return text;
@@ -82,13 +228,13 @@ function unavailable(message) {
   return Object.assign(new Error("TOOL_UNAVAILABLE · " + message), { code: "TOOL_UNAVAILABLE" });
 }
 
-function upstreamError(label, failure, token) {
+function upstreamError(label, failure, credential) {
   const nested = failure?.error ?? failure?.data?.error;
   const code = nested?.errorCode ?? nested?.code ?? failure?.errorCode ?? failure?.code ?? failure?.rc;
   const message = nested?.errorMsg ?? nested?.message ?? (typeof nested === "string" ? nested : undefined)
     ?? failure?.errorMsg ?? failure?.message ?? failure?.msg;
   const detail = [code, message].filter((part) => typeof part === "string" || typeof part === "number")
-    .map((part) => redacted(part, token)).join(" · ");
+    .map((part) => redacted(part, credential)).join(" · ");
   const summary = label + (detail ? "（" + detail.slice(0, 500) + "）" : "");
   const missing = /-32601|(?:unknown|no such)[ _-]*tool|tool.*(?:not[ _-]*(?:found|exist|available)|unavailable|does not exist)|method not found|工具.*(?:不存在|不可用|未找到)/i;
   const denied = /forbidden|unauthori[sz]ed|permission|(?:tool|access)[ _-]*denied|not allowed|no .*credential is connected|无权|权限|未授权|\b(?:401|403|404)\b/i;
@@ -117,7 +263,7 @@ function parseGatewayPayload(raw, eventStream, id) {
   throw new Error("卖家连接器网关的响应流缺少对应的查询结果");
 }
 
-async function post(endpoint, body, token, signal, id) {
+async function post(endpoint, body, credential, signal, id) {
   // A product-wide order check can scan 500 days. Stay inside the host's 60 s tool deadline.
   const timeout = AbortSignal.timeout(body.request?.params?.name === "query_valid_orders" ? 40000 : 18000);
   let response;
@@ -132,13 +278,13 @@ async function post(endpoint, body, token, signal, id) {
         "x-language": "zh-CN",
         "x-timezone": "Asia/Shanghai",
       },
-      body: JSON.stringify({ accessToken: token, ...body }),
+      body: JSON.stringify({ accessToken: credential.accessToken, ...body }),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
     raw = await response.text();
   } catch (error) {
     const detail = error.cause?.code || error.message;
-    throw upstreamError("卖家连接器请求失败", { message: detail }, token);
+    throw upstreamError("卖家连接器请求失败", { message: detail }, credential);
   }
 
   if (endpoint === "/api/auth/userinfo" && response.status === 401) {
@@ -148,34 +294,55 @@ async function post(endpoint, body, token, signal, id) {
   try {
     payload = parseGatewayPayload(raw, response.headers.get("content-type")?.includes("text/event-stream"), id);
   } catch (error) {
-    if (!response.ok) throw upstreamError("卖家连接器网关返回 HTTP " + response.status, {}, token);
+    if (!response.ok) throw upstreamError("卖家连接器网关返回 HTTP " + response.status, {}, credential);
     if (error instanceof SyntaxError) throw new Error("卖家连接器网关返回了无效的 JSON");
     throw error;
   }
-  if (!response.ok) {
-    throw upstreamError("卖家连接器网关返回 HTTP " + response.status, payload, token);
+  if (endpoint === "/api/auth/userinfo") {
+    const denied = [payload, payload?.error, payload?.data, payload?.data?.error].some(item => {
+      const code = item?.errorCode ?? item?.code ?? item?.rc;
+      const message = typeof item === "string" ? item : item?.errorMsg ?? item?.message ?? item?.msg;
+      return Number(code) === 401 || /unauthori[sz]ed|未授权/i.test(String(code) + " " + String(message));
+    });
+    if (denied) {
+      throw loginRequired("卖家连接器拒绝当前授权");
+    }
   }
-  if (payload?.success === false) throw upstreamError("卖家连接器网关拒绝请求", payload, token);
-  if (payload?.error && payload.id == null) throw upstreamError("卖家连接器网关拒绝请求", payload, token);
+  if (!response.ok) {
+    throw upstreamError("卖家连接器网关返回 HTTP " + response.status, payload, credential);
+  }
+  if (payload?.success === false) throw upstreamError("卖家连接器网关拒绝请求", payload, credential);
+  if (payload?.error && payload.id == null) throw upstreamError("卖家连接器网关拒绝请求", payload, credential);
   return payload;
 }
 
-async function requireFreeMember(token, signal) {
-  const payload = await post("/api/auth/userinfo", {}, token, signal);
+async function requireFreeMember(signal) {
+  signal?.throwIfAborted();
+  let credential = await readCredential();
+  let payload;
+  try {
+    payload = await post("/api/auth/userinfo", {}, credential, signal);
+  } catch (error) {
+    if (!error.requiresLogin) throw error;
+    signal?.throwIfAborted();
+    credential = await readCredential(credential);
+    payload = await post("/api/auth/userinfo", {}, credential, signal);
+  }
   const level = payload?.data?.userLevel;
   if (payload?.success !== true || typeof level !== "string") throw new Error("卖家连接器未返回可用的会员等级");
   if (level !== "freeMember") throw authError("此连接器要求使用免费会员账号（freeMember）");
+  return credential;
 }
 
-async function queryGateway(name, args, token, signal) {
+async function queryGateway(name, args, credential, signal) {
   const id = randomUUID();
   const payload = await post("/api/mcp/proxy", {
     requestId: id,
     request: { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } },
-  }, token, signal, id);
+  }, credential, signal, id);
   const rpc = payload?.success === true ? payload.data : payload;
   if (rpc?.id !== id) throw new Error("卖家连接器 MCP 响应 ID 与请求不符");
-  if (rpc.error) throw upstreamError("卖家连接器 MCP 查询失败", rpc.error, token);
+  if (rpc.error) throw upstreamError("卖家连接器 MCP 查询失败", rpc.error, credential);
   const result = rpc.result;
   const content = Array.isArray(result?.content)
     ? result.content.find((block) => block?.type === "text")?.text
@@ -189,16 +356,16 @@ async function queryGateway(name, args, token, signal) {
       error: result.error ?? business?.error,
       errorCode: result.errorCode, errorMsg: result.errorMsg || content,
     };
-    throw upstreamError("国际站查询失败", failure, token);
+    throw upstreamError("国际站查询失败", failure, credential);
   }
   if (business?.success === undefined && typeof business?.result === "string"
     && ["supplier_verification_recall", "supplier_verification_detail", "global_hot_selling_products"].includes(name)) {
     try { business = JSON.parse(business.result); } catch {
-      throw upstreamError("国际站返回无效的结果", { message: business.result }, token);
+      throw upstreamError("国际站返回无效的结果", { message: business.result }, credential);
     }
   }
-  if (business?.success === false || business?.error) throw upstreamError("国际站查询失败", business, token);
-  if (business?.success !== true) throw upstreamError("国际站未返回可确认的查询结果", business ?? { message: content }, token);
+  if (business?.success === false || business?.error) throw upstreamError("国际站查询失败", business, credential);
+  if (business?.success !== true) throw upstreamError("国际站未返回可确认的查询结果", business ?? { message: content }, credential);
   return business;
 }
 
@@ -208,8 +375,8 @@ function aliId(value) {
   return null;
 }
 
-async function queryShopAccounts(token, signal) {
-  const { data } = await queryGateway("subaccount_query", {}, token, signal);
+async function queryShopAccounts(credential, signal) {
+  const { data } = await queryGateway("subaccount_query", {}, credential, signal);
   if (!Array.isArray(data)) throw new Error("国际站未返回有效的店铺账号列表");
   const self = data.filter((account) => account?.self === true);
   const selfAliId = self.length === 1 && aliId(self[0].aliId);
@@ -217,15 +384,15 @@ async function queryShopAccounts(token, signal) {
   return data;
 }
 
-async function queryShopIdentity(token, signal, expectedShopId) {
-  const accounts = await queryShopAccounts(token, signal);
+async function queryShopIdentity(credential, signal, expectedShopId) {
+  const accounts = await queryShopAccounts(credential, signal);
   const admins = accounts.filter((account) => account?.admin === true);
   const adminId = admins.length === 1 ? Number(aliId(admins[0].aliId)) : 0;
   if (!Number.isSafeInteger(adminId) || adminId <= 0) throw new Error("无法确认当前店铺的主账号");
 
   const { data, businessSuccess } = await queryGateway("ai_minisite_get_company_info", {
     request: { aliId: adminId, dataType: "all", language: "zh_CN" },
-  }, token, signal);
+  }, credential, signal);
   const id = aliId(data?.companyId);
   if (businessSuccess !== true || !id) throw new Error("无法确认当前授权店铺的公司 ID");
   if (expectedShopId !== undefined && id !== expectedShopId) {
@@ -256,7 +423,7 @@ async function queryShopIdentity(token, signal, expectedShopId) {
     }
     const info = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     const companyName = info?.companyBasicInfo?.companyBasicInfo?.companyName;
-    if (typeof companyName === "string" && !companyName.includes(token)) name = companyName.trim();
+    if (typeof companyName === "string" && redacted(companyName, credential) === companyName) name = companyName.trim();
   } catch {
     signal?.throwIfAborted();
   }
@@ -329,8 +496,8 @@ function shopHistory(data, dates) {
   };
 }
 
-async function verifyProduct(productId, token, signal) {
-  const result = await queryGateway("query_product_basic_info", { query: { prodIds: [productId] } }, token, signal);
+async function verifyProduct(productId, credential, signal) {
+  const result = await queryGateway("query_product_basic_info", { query: { prodIds: [productId] } }, credential, signal);
   if (!Array.isArray(result.value) || !result.value.some((product) => aliId(product?.prodId) === String(productId))) {
     throw new Error("无法确认该商品属于当前店铺");
   }
@@ -608,9 +775,13 @@ class SellerClient {
     this.session = null;
   }
 
+  static async checkAuthorizationExpiry() {
+    await readCredential();
+  }
+
   async isAuthorized() {
     try {
-      await requireFreeMember(await readToken());
+      await requireFreeMember();
       return true;
     } catch (error) {
       if (error.code === "ACCIO_LOCAL_AUTH") return false;
@@ -622,15 +793,14 @@ class SellerClient {
     signal?.throwIfAborted();
     const input = expectedShopId === undefined ? {} : { expectedShopId };
     validateInput(input, byName.get("shop_data_snapshot").definition.inputSchema);
-    const token = await readToken();
-    await requireFreeMember(token, signal);
-    const shop = await queryShopIdentity(token, signal, expectedShopId);
+    const credential = await requireFreeMember(signal);
+    const shop = await queryShopIdentity(credential, signal, expectedShopId);
     const today = Date.parse(shanghaiDate.format(new Date()) + "T00:00:00Z");
     const dates = Array.from({ length: 30 }, (_, index) =>
       new Date(today - (31 - index) * dayMs).toISOString().slice(0, 10));
     const range = { startDate: dates[0], endDate: dates.at(-1) };
     const { upstream, wrapper, defaults } = byName.get("shop_summary");
-    const { data } = await queryGateway(upstream, { [wrapper]: { ...defaults, ...range } }, token, signal);
+    const { data } = await queryGateway(upstream, { [wrapper]: { ...defaults, ...range } }, credential, signal);
     signal?.throwIfAborted();
     const metrics = Object.entries(shopHistoryMetrics).map(([key, metadata]) => ({ key, ...metadata }));
     return { shop, range, metrics, ...shopHistory(data, dates) };
@@ -720,10 +890,10 @@ class SellerClient {
       delete args.leafCategoryName;
     }
 
-    const token = await readToken();
+    const credential = await requireFreeMember(signal);
     // Capture the session per request. Late results from a previous login cannot seed the new session.
-    if (token !== this.session?.token) {
-      this.session = { token, conversations: new Map(), rfqs: new Set(), quotes: new Set(), suppliers: new Set(), orders: new Set() };
+    if (credential.accessToken !== this.session?.token) {
+      this.session = { token: credential.accessToken, conversations: new Map(), rfqs: new Set(), quotes: new Set(), suppliers: new Set(), orders: new Set() };
     }
     const session = this.session;
     if (detail && detail.ids.some(id => !(detail.quote ? session.quotes : session.rfqs).has(id))) {
@@ -761,15 +931,14 @@ class SellerClient {
       delete args.conversationId;
     }
 
-    await requireFreeMember(token, signal);
     if (name === "account_reply_diagnosis" || name === "query_seller_knowledge") {
-      const self = (await queryShopAccounts(token, signal)).find(account => account?.self === true);
+      const self = (await queryShopAccounts(credential, signal)).find(account => account?.self === true);
       if (name === "account_reply_diagnosis") {
         if (self.admin !== true) throw unavailable("仅登录主账号可查询账号诊断，子账号请用 shop_reply_benchmark");
         args.aliId = accountId(self.aliId);
       } else args.selfAliId = accountId(self.aliId);
     }
-    if (Object.hasOwn(args, "productId")) await verifyProduct(args.productId, token, signal);
+    if (Object.hasOwn(args, "productId")) await verifyProduct(args.productId, credential, signal);
     if ((name === "get_buyer_basic_info" || name === "query_seller_knowledge") && args.productId) {
       args.prod_id = String(args.productId);
       delete args.productId;
@@ -785,11 +954,11 @@ class SellerClient {
     }
     let shopAccounts;
     if (name === "trade_orders") {
-      const accounts = await queryShopAccounts(token, signal);
+      const accounts = await queryShopAccounts(credential, signal);
       shopAccounts = new Set(accounts.map((account) => aliId(account?.aliId)).filter(Boolean));
     }
 
-    let result = await queryGateway(tool.upstream, tool.wrapper ? { [tool.wrapper]: args } : args, token, signal);
+    let result = await queryGateway(tool.upstream, tool.wrapper ? { [tool.wrapper]: args } : args, credential, signal);
     if (name === "product_tier_changes" && (
       !Array.isArray(result.value) || result.value.length > 1 || result.value.some((row) =>
         aliId(row?.prodId) !== String(input.productId) || typeof row.beforeSnapshotAvailable !== "boolean"
@@ -813,7 +982,7 @@ class SellerClient {
         const data = JSON.parse(result.data);
         if (data && typeof data === "object") result.data = data;
       } catch { /* Plain text is also a valid knowledge response. */ }
-      if (result.data?.success === false || result.data?.error) throw upstreamError("国际站查询失败", result.data, token);
+      if (result.data?.success === false || result.data?.error) throw upstreamError("国际站查询失败", result.data, credential);
     }
     if (name === "im_history" || name === "im_history_range") rememberCards(conversation, result);
     if (name === "supplier_verification_recall" || name === "supplier_verification_detail") {
@@ -842,7 +1011,7 @@ class SellerClient {
       result = { success: true, data: JSON.parse(JSON.stringify(result.data, fields)) };
     }
     if (name === "product_tariff_estimate") {
-      if (String(result.code) !== "200") throw upstreamError("国际站关税查询失败", result, token);
+      if (String(result.code) !== "200") throw upstreamError("国际站关税查询失败", result, credential);
       const fields = ["classifiedHsCode", "hscode", "description", "descriptionCn", "descriptionEn", "digit",
         "tariffRate", "tariffFormula", "childTariffRateList", "hasUseDefaultRule", "preThresholdTariffRate",
         "tariffCalculateType", "useDefaultRuleReason", "regulatoryCertificateInfo", "rules", "currency", "unit"];
@@ -855,7 +1024,7 @@ class SellerClient {
     }
     return JSON.parse(JSON.stringify(result, (key, value) => {
       if (/^((?:access|refresh|chat)[_-]?token|token|authorization|(?:sg|set-)?cookie)$/i.test(key)) return undefined;
-      return typeof value === "string" ? redacted(value, token) : value;
+      return typeof value === "string" ? redacted(value, credential) : value;
     }));
   }
 }
