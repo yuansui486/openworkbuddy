@@ -14,7 +14,7 @@ require("./src/platform/boot-check").enforce({ rootDir: __dirname, packaged: req
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
-const { APP_DIR, DATA_DIR, dataPath, appPath, seedDataDir, resolvePort } = require("./src/platform/paths");
+const { APP_DIR, DATA_DIR, dataPath, appPath, seedDataDir, seedConfig, resolvePort } = require("./src/platform/paths");
 const migrate = require("./src/server/migrate");
 // 数据目录跟代码目录不是同一个地方时（装机版、以及 Docker 里设了 OPENWORKBUDDY_HOME），
 // 得先把随包出厂的技能和专家铺过去，否则 skills.js 只认 dataPath("skills")，
@@ -87,6 +87,7 @@ const { createAgentRuntime, scanOutputs, sweepPlanOffThread } = require("./src/a
 const { createImRouter } = require("./src/im/im");
 const imConfig = require("./src/im/im-config"); // IM 配置的合并 / 掩码：管理员那份和成员自己那份同一套规矩
 const { createImAccounts } = require("./src/im/im-accounts"); // 每个成员自己绑的消息渠道
+const { createImConnections } = require("./src/im/im-connections");
 const { createScheduler, setActiveScheduler, SCHEDULE_LABEL } = require("./src/core/automation/scheduler");
 const account = require("./src/domains/account/account");
 const { createStaticCompress: staticCompress } = require("./src/server/static-compress");
@@ -142,9 +143,7 @@ const { createImSessionStore } = require("./src/im/im-store");
 
 // config.json 不入 git（可能含 API Key）；首次运行自动从模板复制
 const CONFIG_PATH = dataPath("config.json");
-if (!fs.existsSync(CONFIG_PATH)) {
-  fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
-  fs.copyFileSync(appPath("config.example.json"), CONFIG_PATH);
+if (seedConfig()) {
   console.log("已从 config.example.json 生成 config.json，请填入你的模型 API Key");
 }
 // 这是全机器上唯一一份明文装着所有 API Key 的文件，权限必须是「只有文件主人读得到」。
@@ -1036,7 +1035,8 @@ function saveSessIndex() {
   }, 2000);
   if (sessIndexTimer.unref) sessIndexTimer.unref(); // 测试里起完就关的进程，别被这个定时器吊住
 }
-function listSessionsOnDisk() {
+// 检索与侧栏共用目录快照。回调同步消费刚读出的会话，不把整份正文留在缓存里。
+function listSessionsOnDisk(scan) {
   loadSessIndex();
   let names = [];
   try { names = fs.readdirSync(SESS_DIR).filter((n) => n.endsWith(".json")); } catch { return []; }
@@ -1057,21 +1057,27 @@ function listSessionsOnDisk() {
             hit.row.created_at = new Date(Number(hit.row.at) || mtime).toISOString();
             sessIndexDirty = true;
           }
-          rows.push(hit.row);
+          if (scan) scan.visit(n, hit.row, mtime);
+          else rows.push(hit.row);
           if (typeof hit.row.files !== "number") sessFilesTodo.add(n);
         }
         continue;
       }
       const data = store.readJson(path.join(SESS_DIR, n), null);
-      const row = sessionRow(id, data);
+      const files = scan && data ? sessSearch.filesOf(data) : null;
+      const row = sessionRow(id, data, files);
       sessMetaCache.set(n, { mtime, row });
       sessIndexDirty = true;
-      if (row) rows.push(row);
+      if (row && scan) scan.visit(n, row, mtime, data, files);
+      else if (row) rows.push(row);
       continue;
     }
-    const row = sessionRow(id, live);
-    if (row) rows.push(row);
+    const files = scan ? sessSearch.filesOf(live) : null;
+    const row = sessionRow(id, live, files);
+    if (row && scan) scan.visit(n, row, null, live, files);
+    else if (row) rows.push(row);
   }
+  if (scan) scan.finish(seen);
   for (const k of sessMetaCache.keys()) if (!seen.has(k)) { sessMetaCache.delete(k); sessIndexDirty = true; } // 删掉的会话别赖在缓存里
   rows.sort((a, b) => b.at - a.at);
   saveSessIndex();
@@ -1112,7 +1118,7 @@ function fillSessFilesLater() {
   };
   later(500);
 }
-function sessionRow(id, s) {
+function sessionRow(id, s, files) {
   // 一句话都没说过的空壳不进侧栏：点进去还是空的，只会让人以为「历史又乱了」
   if (!s || !Array.isArray(s.transcript) || !s.transcript.length) return null;
   // 定时任务跑出来的那段会话也不进侧栏：一天几十条 cron 会把真正的对话整个挤下去。
@@ -1125,7 +1131,7 @@ function sessionRow(id, s) {
     dir: s.dir || "",
     // 固定展示创建日期，让任务在自动改标题、继续执行后仍有稳定的「名称 · 日期」标识。
     // 旧会话没有首条消息时间时退回更新时间，避免侧栏出现空日期。
-    created_at: firstUserAt || s.created_at || s.updated_at || "",
+    created_at: (s.branch_from && s.created_at) || firstUserAt || s.created_at || s.updated_at || "",
     user: s.user || "",
     project: s.project || "",
     at: Date.parse(s.updated_at || "") || 0,
@@ -1137,7 +1143,7 @@ function sessionRow(id, s) {
     billing_scope: s.billing_scope === "team" ? "team" : "personal",
     engine: typeof s.engine === "string" ? s.engine : undefined,
     pinned_at: Number(s.pinned_at) > 0 ? Number(s.pinned_at) : undefined,
-    files: sessFileCount(s),
+    files: files ? files.length : sessFileCount(s),
   };
 }
 /**
@@ -1187,7 +1193,6 @@ try {
  */
 const decideForGoal = (args) => jev.askMetered(config, args, { meta: "目标验收" });
 const goalKit = require("./src/core/automation/goal").createGoalEngine({ workspaceDir: getWorkspaceDir, decide: decideForGoal });
-const GOAL_MAX_ROUNDS = goalKit.MAX_ROUNDS;
 
 /**
  * 把一次调用（或 agent 返回的一整轮）的用量并进本次任务的总账。
@@ -2613,6 +2618,9 @@ function savePersonalPrefs(user, personal) {
 app.post("/api/settings", (req, res) => {
   try {
     let b = req.body || {};
+    if (b.agent?.max_steps !== undefined && (!Number.isSafeInteger(b.agent.max_steps) || b.agent.max_steps < 0)) {
+      return res.status(400).json({ ok: false, error: "任务步数须为非负整数" });
+    }
     const norm = {}; // 媒体两张表规整时替用户改挂了哪几条，回给前端
     /**
      * 个人偏好分流。
@@ -2682,7 +2690,7 @@ app.post("/api/settings", (req, res) => {
     // 不动任何已经配好的东西——万一判断错了，用户自己关掉就全恢复。
     if (typeof b.intranet === "boolean") config.intranet = b.intranet;
     if (b.agent) {
-      if (b.agent.max_steps) config.agent.max_steps = Math.max(1, Math.min(100, +b.agent.max_steps));
+      if (b.agent.max_steps !== undefined) config.agent.max_steps = b.agent.max_steps;
       if (b.agent.tool_timeout_ms) config.agent.tool_timeout_ms = Math.max(5000, +b.agent.tool_timeout_ms);
       if (b.agent.max_runtime_ms) config.agent.max_runtime_ms = Math.max(60000, +b.agent.max_runtime_ms);
       if (b.agent.auto_continue_rounds !== undefined) config.agent.auto_continue_rounds = Math.max(0, Math.min(20, Math.round(+b.agent.auto_continue_rounds) || 0));
@@ -8761,8 +8769,13 @@ app.post("/api/chat", taskBillingScope, async (req, res) => {
     res.json({ accepted: true, sessionId, rid: runState.rid });
   }
   const recordRunEvent = recordingEmit(send, asstEvents, sessionId);
+  const goalFiles = new Set();
   const emitFn = (event) => {
     if (event.type === "status" && typeof event.waiting === "boolean") runState.waiting = event.waiting;
+    if (event.type === "files") {
+      for (const name of event.changed || []) goalFiles.add(name);
+      for (const name of event.gone || []) goalFiles.delete(name);
+    }
     recordRunEvent(event);
   };
   /**
@@ -8853,9 +8866,8 @@ app.post("/api/chat", taskBillingScope, async (req, res) => {
   let runFailed = null; // 整跑是否以异常收场（记进模型健康账本）
   if (global.__openworkbuddyPet) try { global.__openworkbuddyPet.setState("working", sess.title || String(message).slice(0, 40)); } catch {}
   try {
-    // 外层：目标轮（普通消息只走一轮；goal 模式没达标自动再跑，最多 GOAL_MAX_ROUNDS 轮）
-    let lastFinal = "";
-    let roundStopped = null; // 本目标轮里任务被强制收尾的原因（超时/上限/手停）；有它就不再自动开新轮
+    // 外层：普通消息只走一轮，Goal 继续执行未达标项。
+    let roundStopped = null;
     /**
      * 用户又开口了：把上一轮熔断的媒体渠道整个放开一次（media-health.js 第 4 条自愈路）。
      *
@@ -8869,8 +8881,10 @@ app.post("/api/chat", taskBillingScope, async (req, res) => {
      */
     let mediaReopened = [];
     try { mediaReopened = mediaHealth.reopen(); } catch {}
-    for (let goalRound = 0; ; goalRound++) {
+    let stagnantRounds = 0;
+    for (;;) {
       roundStopped = null;
+      let roundFinal = "";
       // 进行中的目标注入任务上下文：agent 每一轮都对着验收标准干活，不跑偏
       const goalCtx = goalKit.contextFor(sess.goal);
       // 内层：任务收尾瞬间可能还有没被 agent 循环消化的插队消息 → 追加为新一轮，直到清空
@@ -8888,7 +8902,8 @@ app.post("/api/chat", taskBillingScope, async (req, res) => {
           llmOverride: sessLLM,
           history: sess.history,
           emit: emitFn,
-          mode: modes.agentMode(mode), // goal 是套在 craft 外面的壳，agent 只认识 ask/plan/craft
+          mode: modes.agentMode(mode),
+          goalMode,
           user: user ? user.username : undefined,
           projectContext: (projectContextOf(projectFor(user)) || "") + goalCtx,
           projectName: (projectFor(user) || {}).name || "", // 记忆按项目分：甲客户的口径不跟到乙客户
@@ -8923,8 +8938,8 @@ app.post("/api/chat", taskBillingScope, async (req, res) => {
           if (r.usage.local) spentMixed = true;
         }
         if (r && r.sessionId) lanes.rememberEngineSession(sess, r.engine || laneEngine, r.sessionId);
-        if (r && r.finalText) lastFinal = r.finalText;
-        if (r && r.stopped) roundStopped = r.stopped;
+        if (r && r.finalText) roundFinal = r.finalText;
+        roundStopped = r?.stopped || null;
         const leftover = runState.interject.splice(0);
         if (!leftover.length || runState.ctrl.signal.aborted) break;
         for (const note of leftover) {
@@ -8936,36 +8951,24 @@ app.post("/api/chat", taskBillingScope, async (req, res) => {
       if (!sess.goal || sess.goal.status !== "active" || runState.ctrl.signal.aborted) break;
       sess.goal.note = "";
       sess.goal.paused = "";
-      await goalKit.verify(goalThinkFor(sessLLM, total, user && user.username), sess, lastFinal, (w) => { sess.goal.note = w; });
+      const doneBefore = goalKit.progress(sess.goal).done;
+      emitFn({ type: "status", text: "正在核对目标进度…", depth: 0 });
+      await goalKit.verify(goalThinkFor(sessLLM, total, user && user.username), sess, roundFinal,
+        (w) => { sess.goal.note = w; }, [...goalFiles]);
       sess.goal.round = (sess.goal.round || 0) + 1;
       send({ type: "goal", goal: sess.goal });
       autosaveSession(sessionId, 0);
-      if (sess.goal.status === "done") break;
-      if (!goalMode) break;
-      // 自动补跑用完了。以前到这儿就悄悄不跑了，目标卡停在「2/4 · 第 3 轮」——用户分不清是"还在跑"
-      // 还是"不跑了"。写清楚为什么停、还差几项，卡上给一颗「接着冲」，把要不要继续烧钱交回给用户
-      if (goalRound + 1 >= GOAL_MAX_ROUNDS) {
-        sess.goal.paused = `自动补跑已用满 ${GOAL_MAX_ROUNDS} 轮，还差 ${goalKit.progress(sess.goal).unmet} 项没达成`;
+      if (sess.goal.status === "done" || !goalMode || runState.ctrl.signal.aborted) break;
+      const round = goalKit.assessRound(sess.goal, roundStopped, doneBefore, stagnantRounds);
+      stagnantRounds = round.stagnantRounds;
+      sess.goal.paused = round.paused;
+      if (sess.goal.paused) {
         send({ type: "goal", goal: sess.goal });
         autosaveSession(sessionId, 0);
         break;
       }
-      // 运行时间、手动停止等硬终止仍要暂停。单次步数上限只是分段边界：Goal 已经核对过进度，
-      // 还没达标就带着未完成项进入下一轮；总轮数仍由 GOAL_MAX_ROUNDS 限住。
-      const continueStepLimitedGoal = goalKit.canContinueAfterStepLimit({
-        goalMode, active: sess.goal.status === "active", stopReason: roundStopped,
-        aborted: runState.ctrl.signal.aborted,
-      });
-      if (roundStopped && !continueStepLimitedGoal) {
-        sess.goal.paused = `这轮任务被强制收尾（${roundStopped}），暂停自动补跑`;
-        send({ type: "goal", goal: sess.goal });
-        autosaveSession(sessionId, 0);
-        emitFn({ type: "interject", text: `【目标验收】这轮任务被强制收尾（${roundStopped}），暂停自动补跑。解决后可以直接说「继续」接着冲目标。` });
-        break;
-      }
-      // 没达标 → 把未达成项作为下一轮指令，接着冲（进回放记录，回放时能看懂为什么又跑了一轮）
-      const fb = goalKit.feedbackFor(sess.goal) + (continueStepLimitedGoal
-        ? `\n\n【目标续跑】上一轮用完了单次步数预算；已核对完成项，只继续补上面列出的未达标项。`
+      const fb = goalKit.feedbackFor(sess.goal) + (round.reachedLimit
+        ? `\n\n【目标续跑】上一轮触及分段上限（${roundStopped}），从已有进度继续。`
         : "");
       sess.history.push({ role: "user", content: fb });
       emitFn({ type: "interject", text: fb });
@@ -9112,7 +9115,7 @@ app.post("/api/chat", taskBillingScope, async (req, res) => {
   // 说「完成了」之前这一轮必须已经在盘上（分身收尾那两条事件也一起落了——以前它们在存盘之后才记，下一轮才上盘）
   asstEntry.done_at = new Date().toISOString(); // 对话里悬停显示的「回复时间」：at 是这一轮开始的时刻
   await flushSessionSave(sessionId);
-  send({ type: "done" });
+  send({ type: "done", turnAt, replyAt: asstEntry.done_at });
   wsIndex.touch(); // 这趟可能写了文件：资料库下次取清单时换新的，不用等三秒记忆过期
   runState.finished = true; // 先标上再通知订阅者：/api/chat/live 在 end() 里、以及之后晚到的订阅都靠它判「这趟完了」
   if (!res.destroyed && !res.writableEnded) { try { res.end(); } catch {} }
@@ -9305,30 +9308,37 @@ function saveSessSearchIdx() {
   }, 2000);
   if (sessSearchTimer.unref) sessSearchTimer.unref();
 }
-/** 摘要索引跟盘上的文件对齐。只重读 mtime 变过的，没变的直接用缓存 */
-function sessSearchIndex() {
+/** 先按归属和筛选条件缩小范围，再读缺失的摘要；不能先取前 40 条再筛。 */
+function searchSessionRows(visible, scope) {
   const idx = loadSessSearchIdx();
-  let names = [];
-  try { names = fs.readdirSync(SESS_DIR).filter((n) => n.endsWith(".json")); } catch { return idx; }
-  const seen = new Set(names);
-  for (const n of names) {
-    const id = n.slice(0, -5);
-    let mtime = 0;
-    try { mtime = fs.statSync(path.join(SESS_DIR, n)).mtimeMs; } catch { continue; }
-    const live = sessions.get(id);
-    const hit = idx.rows[n];
-    if (!live && hit && hit.mtime === mtime) continue;
-    const data = live || store.readJson(path.join(SESS_DIR, n), null);
-    if (!data) { delete idx.rows[n]; sessSearchDirty = true; continue; }
-    const digest = sessSearch.digestOf(data);
-    // 正文变了，旧向量就作废——留着的话，搜出来的「意思相近」说的是这条会话上一版的意思
-    const changed = !hit || hit.digest !== digest;
-    idx.rows[n] = { mtime, digest, files: sessSearch.filesOf(data), vec: changed ? null : (hit.vec || null) };
-    sessSearchDirty = true;
-  }
-  for (const k of Object.keys(idx.rows)) if (!seen.has(k)) { delete idx.rows[k]; sessSearchDirty = true; }
+  const rows = [];
+  listSessionsOnDisk({
+    visit(n, m, mtime, data, files) {
+      if (!visible(m) || (scope === "pinned" && !m.pinned_at) || (scope === "files" && m.files === 0)) return;
+      const hit = idx.rows[n];
+      let r = hit;
+      // 内存中的会话可能还没写盘，不能把这版摘要算作任何磁盘版本的命中。
+      if (mtime === null || !hit || hit.mtime !== mtime) {
+        if (!data) data = store.readJson(path.join(SESS_DIR, n), null);
+        if (!data) return;
+        if (!files) files = sessSearch.filesOf(data);
+        const digest = sessSearch.digestOf(data, undefined, files);
+        const changed = !hit || hit.digest !== digest;
+        if (changed || hit.mtime !== mtime || hit.files?.length !== files.length || files.some((f, i) => f !== hit.files[i])) {
+          r = idx.rows[n] = { mtime, digest, files, vec: changed ? null : (hit.vec || null) };
+          sessSearchDirty = true;
+        }
+      }
+      if (scope === "files" && !r.files?.length) return;
+      rows.push({ id: m.id, title: m.title, at: m.at, turns: m.turns, lane: m.lane, project: m.project,
+        digest: r.digest, files: r.files || [], vec: r.vec || null });
+    },
+    finish(seen) {
+      for (const k of Object.keys(idx.rows)) if (!seen.has(k)) { delete idx.rows[k]; sessSearchDirty = true; }
+    },
+  });
   saveSessSearchIdx();
-  return idx;
+  return rows;
 }
 
 // 向量那一路：配了 embeddings 渠道才有。没有就只走字面 + 词面，并在结果里明说这一路没走——
@@ -9336,8 +9346,8 @@ function sessSearchIndex() {
 const SESS_VEC_MAX = 400;   // 只给最近这些条算向量：更早的靠字面找得到，而每条向量都是一次真花钱的调用
 function setSessEmbedder(fn) { sessEmbedder = typeof fn === "function" ? fn : null; }
 /** 后台补算向量。尽力而为：算不动就下次再说，绝不拖住一次搜索 */
-async function ensureSessVectors() {
-  if (!sessEmbedder || sessVecRunning) return { computed: 0 };
+async function ensureSessVectors(rows) {
+  if (!rows.length || !sessEmbedder || sessVecRunning) return { computed: 0 };
   sessVecRunning = true;
   try {
     const idx = loadSessSearchIdx();
@@ -9349,17 +9359,22 @@ async function ensureSessVectors() {
       if (idx.model !== sessEmbedder.model) { for (const r of Object.values(idx.rows)) if (r) r.vec = null; idx.model = sessEmbedder.model; }
     }
     if (!idx.model) idx.model = sessEmbedder.model;
-    const todo = Object.entries(idx.rows)
-      .filter(([, r]) => r && !r.vec)
-      .sort((a, b) => Number(b[1].mtime || 0) - Number(a[1].mtime || 0))
-      .slice(0, SESS_VEC_MAX);
+    // 只为这次可见且仍是同一版的摘要计算；探针可能刚刚作废了旧向量，须以索引为准。
+    const todo = rows.filter((r) => {
+      const hit = idx.rows[r.id + ".json"];
+      return hit && !hit.vec && hit.digest === r.digest;
+    }).sort((a, b) => b.at - a.at).slice(0, SESS_VEC_MAX)
+      .map((r) => [r.id + ".json", idx.rows[r.id + ".json"]]);
     let computed = 0;
     for (let i = 0; i < todo.length; i += 16) {
       const batch = todo.slice(i, i + 16);
       const out = await sessEmbedder(batch.map(([n, r]) => sessSearch.embedTextOf({ title: n.slice(0, -5), digest: r.digest })));
       if (!out) break;  // embedder 自己记失败次数并停用，这儿不重试
-      batch.forEach(([n], j) => { idx.rows[n].vec = out[j].map((x) => Math.round(x * 1e5) / 1e5); });
-      computed += batch.length;
+      batch.forEach(([n, row], j) => {
+        if (idx.rows[n] !== row) return;
+        row.vec = out[j].map((x) => Math.round(x * 1e5) / 1e5);
+        computed++;
+      });
     }
     if (computed) { sessSearchDirty = true; saveSessSearchIdx(); }
     return { computed };
@@ -9380,18 +9395,11 @@ async function queryVector(q) {
 app.get("/api/sessions/search", async (req, res) => {
   const q = String((req.query || {}).q || "").trim();
   if (!q) return res.json({ q: "", hits: [], semantic: false, note: "" });
-  const meta = new Map(listSessionsOnDisk().filter((r) => ownSession(req.user, r)).map((r) => [r.id, r]));
-  const idx = sessSearchIndex();
-  const rows = [];
-  for (const [n, r] of Object.entries(idx.rows)) {
-    const m = meta.get(n.slice(0, -5));
-    if (!m || !r) continue;   // 侧栏看不见的（别人的、空壳的）也搜不到：搜索不是绕过归属的后门
-    rows.push({ id: m.id, title: m.title, at: m.at, turns: m.turns, lane: m.lane, project: m.project, digest: r.digest, files: r.files || [], vec: r.vec || null });
-  }
+  const rows = searchSessionRows((r) => ownSession(req.user, r), req.query.scope);
   const withVec = rows.filter((r) => r.vec).length;
-  const qVec = await queryVector(q);
+  const qVec = rows.length ? await queryVector(q) : null;
   const hits = sessSearch.rank(rows, q, { qVec, limit: 40 });
-  ensureSessVectors().then((x) => { if (x.computed) console.log(`[任务检索] 补算了 ${x.computed} 条向量`); }).catch(() => {});
+  ensureSessVectors(rows).then((x) => { if (x.computed) console.log(`[任务检索] 补算了 ${x.computed} 条向量`); }).catch(() => {});
   res.json({
     q,
     scanned: rows.length,
@@ -9529,6 +9537,112 @@ function ownSessionOr404(req, res, notMine) {
   if (req.user && owner && owner !== req.user.username) { res.status(403).json({ error: notMine }); return null; }
   return s;
 }
+
+// 对话编辑以已经显示过的回放记录为准。模型历史可能早就压缩过，
+// 或额外包含工具结果和引擎摘要，直接按序号切 history 会留下后续消息。
+function chatHistoryFromTranscript(transcript) {
+  const history = [];
+  for (const entry of transcript) {
+    if (entry?.type === "user" && typeof entry.text === "string" && entry.text) {
+      history.push({ role: "user", content: entry.text });
+    } else if (entry?.type === "assistant") {
+      let reply = "";
+      const flushReply = () => {
+        if (reply.trim()) history.push({ role: "assistant", text: reply.trim(), toolCalls: [] });
+        reply = "";
+      };
+      for (const event of entry.events || []) {
+        if (!entry.deleted && event?.type === "text" && typeof event.delta === "string" && !event.depth) {
+          reply += (reply ? "\n\n" : "") + event.delta;
+        }
+        if (event?.type === "interject" && event.interjectId && typeof event.text === "string" && event.text) {
+          flushReply();
+          history.push({ role: "user", content: event.text });
+        }
+      }
+      flushReply();
+    }
+  }
+  return history;
+}
+
+function editableChatReply(req, res) {
+  const id = req.params.id;
+  if (!/^[\w-]{1,180}$/.test(id || "")) {
+    res.status(400).json({ error: "对话编号不合法" });
+    return null;
+  }
+  const session = ownSessionOr404(req, res, "只能操作自己的对话");
+  if (!session) return null;
+  if (session.kind === "schedule" || deletingTasks.has(id) || taskFileWrites.get(id) || activeRuns.has(id) ||
+      (lastRuns.has(id) && !lastRuns.get(id).finished) || cliLive.get(id)?.live || sessHold.has(id)) {
+    res.status(409).json({ error: "请在对话任务结束后再操作" });
+    return null;
+  }
+  const { turn, at } = req.body || {};
+  if (!Number.isSafeInteger(turn) || turn < 0 || typeof at !== "string" || at.length > 64) {
+    res.status(400).json({ error: "未能识别这条回复" });
+    return null;
+  }
+  const transcript = session.transcript || [];
+  const starts = [];
+  transcript.forEach((entry, i) => { if (entry?.type === "user") starts.push(i); });
+  const from = starts[turn];
+  const to = starts[turn + 1] ?? transcript.length;
+  if (from === undefined || String(transcript[from].at ?? "") !== at ||
+      !transcript.slice(from + 1, to).some(e => e?.type === "assistant" && !e.deleted)) {
+    res.status(409).json({ error: "这条回复已变更，请重新打开对话" });
+    return null;
+  }
+  return { id, session, transcript, from, to };
+}
+
+app.post("/api/session/:id/branch", (req, res) => {
+  const picked = editableChatReply(req, res);
+  if (!picked) return;
+  const { session, transcript, to } = picked;
+  const branch = {
+    title: (session.title || "对话").slice(0, 50) + "（分支）",
+    user: req.user?.username || session.user || "",
+    project: session.project || "",
+    lane: session.lane,
+    model: session.model,
+    billing_scope: session.billing_scope === "team" ? "team" : "personal",
+    created_at: new Date().toISOString(),
+    branch_from: { id: picked.id, turn: req.body.turn },
+    transcript: transcript.slice(0, to),
+  };
+  branch.history = chatHistoryFromTranscript(branch.transcript);
+  const id = "s_" + Date.now() + "_" + require("crypto").randomBytes(8).toString("hex");
+  saveSession(id, branch);
+  res.status(201).json({ ok: true, session: sessionRow(id, branch) });
+});
+
+app.delete("/api/session/:id/reply", (req, res) => {
+  const picked = editableChatReply(req, res);
+  if (!picked) return;
+  const { id, session, transcript, from, to } = picked;
+  // 一张回复卡可能合并了多条 assistant 记录。保留用户这一轮的位置，
+  // 以免后面的轮次、反馈标记和搜索链接全部向前错一格。
+  const kept = transcript.slice(from + 1, to).filter(e => e?.type !== "assistant");
+  const events = transcript.slice(from + 1, to).flatMap(e => e?.type === "assistant"
+    ? (e.events || []).filter(ev => ev?.type === "interject" && ev.interjectId) : []);
+  const next = { ...session, transcript: [
+    ...transcript.slice(0, from + 1), ...kept,
+    { type: "assistant", at: transcript[from].at, deleted: true, ...(events.length ? { events } : {}) },
+    ...transcript.slice(to),
+  ] };
+  next.history = chatHistoryFromTranscript(next.transcript);
+  // 清掉外部引擎的续跑句柄，否则原来的线程仍会把这条回复带进来。
+  delete next.engine_sessions;
+  delete next.engine_session;
+  if (next.imported) next.conversation_edited = true;
+  saveSession(id, next, { keepTime: true });
+  sessions.set(id, next);
+  lastRuns.delete(id);
+  sessMetaCache.delete(id + ".json");
+  res.json({ ok: true });
+});
 // 对话只读分享默认关闭，平台管理员在后台打开；关着时旧链接与新建接口都不可用。
 // 分享要求登录且同一组织，链接只能看，不授予修改、提问或启动任务的权限。
 app.use(createSessionSharesRouter({
@@ -10683,27 +10797,31 @@ async function main() {
   }, 10 * 60 * 1000);
 
   // IM 远程指挥路由（飞书/QQ 长连接 · 企业微信与公众号回调 · 通用 webhook）
-  imBridge = createImRouter({ config, runtime: accountedRuntime(runtime, "im"), sessions: imSessions, outputFiles, saveConfig });
+  imBridge = createImRouter({ config, runtime: accountedRuntime(runtime, "im"), sessions: imSessions, outputFiles, saveConfig,
+    connectionsOf: (user) => imConnections.summary(user?.username) });
   app.use(imBridge.router);
   // 每个成员自己绑的通道：一人一份实例，消息在他自己的租户里跑，钱照助理页的规矩记
   const imRun = accountedRuntime(runtime, "im");
   const userNamed = (name) => account._internals.loadUsers().users.find((u) => u.username === name) || null;
   const ownsOwnIm = (u) => !!u && !admin.isSoloDesktop() && !ownsGlobalWorkspace(u);
-  imAccounts = createImAccounts({
-    config,
-    problemOf: imOwnerProblem,
-    canOwn: ownsOwnIm,
-    makeInstance: ({ owner, config: view, saveConfig: saveOwn }) => createImRouter({
-      config: view, owner, base: "", shared: imBridge.shared, sessions: imSessions, outputFiles, saveConfig: saveOwn,
-      runtime: { ...imRun, runTask: (a) => imRun.runTask({ ...a, user: owner }) },
-      scope: (fn) => {
-        const why = imOwnerProblem(owner);
-        if (why) return Promise.reject(new Error(why));
-        return inTenantOf(userNamed(owner), "im", fn);
-      },
-    }),
+  const makeImInstance = (options) => createImRouter({
+    ...options, base: "", shared: imBridge.shared, sessions: imSessions, outputFiles,
+    runtime: { ...imRun, runTask: (a) => imRun.runTask({ ...a, user: options.owner }) },
+    scope: (fn) => {
+      const why = imOwnerProblem(options.owner);
+      if (why) return Promise.reject(new Error(why));
+      return inTenantOf(userNamed(options.owner), "im", fn);
+    },
+  });
+  imAccounts = createImAccounts({ config, problemOf: imOwnerProblem, canOwn: ownsOwnIm, makeInstance: makeImInstance });
+  const imConnections = createImConnections({
+    config, problemOf: imOwnerProblem, makeInstance: makeImInstance,
+    legacyImOf: () => [config.im, ...imAccounts.storedIms()],
+    idleHoursOf: (owner) => ownsOwnIm(userNamed(owner)) ? imAccounts.imOf(owner).session_idle_hours : config.im?.session_idle_hours,
   });
   app.use(imAccounts.router);
+  app.use(imConnections.router);
+  imConnections.boot();
   notify.setMemberCheck((name) => ownsOwnIm(userNamed(name)));
   imAccounts.boot().catch((e) => console.warn("[我的通道] 启动失败:", e.message));
   imBridge

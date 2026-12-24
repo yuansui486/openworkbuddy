@@ -4,10 +4,10 @@
 def publish_evaluation_pages(write_page, doc):
     body = '''
 <section class="evaluation-hero wrap">
-  <div class="breadcrumb"><a href="/">OpenWorkBuddy</a> / 企业评估</div>
+  <div class="breadcrumb"><a href="/">Aijentra Work</a> / 企业评估</div>
   <div class="kicker">ONE TASK. A REAL TRIAL.</div>
-  <h1>拿你的一项任务，<br>一起跑一次。</h1>
-  <p class="lead">看过演示，下一步可以换成你的场景。先说清任务、使用对象、规模和时间，再一起确定试跑范围与验收方式。</p>
+  <h1>企业试用与商业授权<br>先说说你的使用场景。</h1>
+  <p class="lead">填写用途、规模和时间，生成一份可修改的询价说明。只需描述流程，不要粘贴客户资料、密钥或真实业务文件。</p>
 </section>
 <section class="evaluation-layout wrap" aria-label="企业评估申请">
   <aside class="evaluation-intro">
@@ -20,7 +20,7 @@ def publish_evaluation_pages(write_page, doc):
       <li><b>拿成果做判断</b><span>一起核对文件、事实和修改结果，再商定授权与实施。</span></li>
     </ol>
     <a class="text-link" href="/guides/project-trial/">项目试用与验收说明 ↗</a>
-    <div class="evaluation-selfserve"><b>想先自己试一下？</b><p>已有的 4 页项目汇报 PPT 样例可以直接开始。</p><a class="text-link" href="/guides/quick-start/#first-task">打开样例任务 ↗</a></div>
+    <div class="evaluation-selfserve"><b>想先自己试一下？</b><p>用<a href="/evidence/office-file-test/">可复算的 Excel 样表</a>检查漏行，或用 PPT 样例检查交付。</p><a class="text-link" href="/guides/quick-start/#first-task">打开样例任务 ↗</a></div>
   </aside>
   <div class="evaluation-card">
     <form id="enterprise-evaluation" aria-describedby="evaluation-help">
@@ -29,13 +29,15 @@ def publish_evaluation_pages(write_page, doc):
         <div class="evaluation-options">
           <label><input type="radio" name="purpose" value="internal" checked required><span><b>团队内部使用</b><small>岗位提效、团队办公与私有化</small></span></label>
           <label><input type="radio" name="purpose" value="delivery" required><span><b>给客户交付 / 产品集成</b><small>客户项目、行业方案与业务集成</small></span></label>
+          <label><input type="radio" name="purpose" value="saas" required><span><b>SaaS / 再分发</b><small>托管服务、租户与品牌范围</small></span></label>
         </div>
       </fieldset>
       <div class="evaluation-field"><label for="evaluation-task"><span>01</span> 要跑什么任务？</label><textarea id="evaluation-task" name="task" rows="4" maxlength="1200" required placeholder="例如：把项目纪要和进度表整理成周报 PPT，并生成带负责人和截止时间的待办 Excel。"></textarea><small>说清已有资料和希望拿到的成果，样例资料可在沟通时再提供。</small></div>
       <div class="evaluation-field"><label for="evaluation-audience"><span>02</span> 给谁用？</label><input id="evaluation-audience" name="audience" maxlength="240" required placeholder="例如：项目经理和业务负责人"></div>
       <div class="evaluation-field"><label for="evaluation-scale"><span>03</span> 大约多少人或客户？</label><input id="evaluation-scale" name="scale" maxlength="160" required placeholder="例如：先给 5 人试跑，后续团队约 30 人"></div>
       <div class="evaluation-field"><label for="evaluation-timeline"><span>04</span> 什么时候要用？</label><input id="evaluation-timeline" name="timeline" maxlength="160" required placeholder="例如：本周先看试跑结果，下个月开始团队试点"></div>
-      <button class="btn evaluation-submit" type="submit">生成我的试跑需求 <span aria-hidden="true">↗</span></button>
+      <div class="evaluation-field"><label for="evaluation-deployment"><span>05</span> 部署与交付要求（选填）</label><textarea id="evaluation-deployment" name="deployment" rows="2" maxlength="260" placeholder="例如：部署到公司内网，使用已有模型，由本公司维护"></textarea><small>只写环境和交付物，不要填写客户名称、地址或真实资料。</small></div>
+      <button class="btn evaluation-submit" type="submit">生成授权与试用需求 <span aria-hidden="true">↗</span></button>
       <p class="evaluation-help" id="evaluation-help">先生成需求说明，再通过邮箱或微信发给我们。生成时不会自动发送。</p>
     </form>
     <section class="evaluation-result" id="evaluation-result" aria-labelledby="evaluation-result-title" hidden>
@@ -49,19 +51,19 @@ def publish_evaluation_pages(write_page, doc):
     <noscript><p>可直接发邮件至 <a href="mailto:contact@aijentra.com">contact@aijentra.com</a> 或添加微信 agi_smith，说明任务、使用对象、人数或客户数，以及期望时间。</p></noscript>
   </div>
 </section>
-<section class="evaluation-license wrap"><p>企业实际业务、客户交付与产品集成按<a href="/commercial-license/">商业授权</a>约定实施。试跑范围、费用与后续支持在开始前沟通确认。</p></section>
-<script src="/assets/evaluation.js?v=20261116-evaluation" defer></script>
+<section class="evaluation-license wrap"><p><strong>试跑后要报批？</strong> 用<a href="/assets/license-approval.docx" download>一页 Word 采购申请表</a>记录试用结果和验收标准，再用<a href="/assets/license-procurement.xlsx" download>Excel 采购单</a>核对报价。预算与审批意见留在企业内部。</p><p>需要同时托管、交付源码或更换品牌？<a href="https://aijentra.com/ai-office/saas-oem/?utm_source=product&amp;utm_medium=evaluation&amp;utm_campaign=license#scope">生成 SaaS 与 OEM 组合询价单</a>。</p><p>企业实际业务、客户交付与产品集成按<a href="/commercial-license/">商业授权</a>约定实施。试跑范围、费用与后续支持在开始前沟通确认。</p></section>
+<script src="/assets/evaluation.js?v=20261216-license" defer></script>
 '''
     write_page(
         '/enterprise-evaluation/',
-        '申请企业评估｜用你的任务试跑 OpenWorkBuddy',
-        '选择团队内部使用或客户交付与产品集成，只需说明任务、使用对象、人数或客户规模和期望时间，生成可通过邮箱或微信发送的 OpenWorkBuddy 试跑需求。',
+        'Aijentra Work 企业评估与授权询价｜内部使用、客户交付、SaaS',
+        '按团队内部使用、客户交付或 SaaS 集成选择授权场景，只需说明任务、使用对象、人数或客户规模和期望时间，生成可通过邮箱或微信发送的 Aijentra Work 试跑需求。',
         body,
     )
     doc(
         '/guides/project-trial/',
-        '项目试用与验收说明｜OpenWorkBuddy 企业评估',
-        '从一项样例任务开始评估 OpenWorkBuddy，约定输入资料、成果文件、事实核对、可编辑性与修改结果，再决定企业内部使用或客户交付的实施范围。',
+        '项目试用与验收说明｜Aijentra Work 企业评估',
+        '从一项样例任务开始评估 Aijentra Work，约定输入资料、成果文件、事实核对、可编辑性与修改结果，再决定企业内部使用或客户交付的实施范围。',
         '从一项任务开始，<br>用成果决定下一步。',
         '第一次试跑先选一个边界清楚的任务。看完演示后，用你自己的样例资料、目标成果和验收要求验证是否适合。',
         [

@@ -31,9 +31,9 @@ const path = require("path");
  */
 
 const { MODE_IDS, MODE_ARG } = require("../core/config/modes"); // 执行模式的唯一真源
-const { PERMISSION_MODES } = require("../core/safety/security"); // 权限档的唯一真源，跟网页那四档是同一份
-const PERM_IDS = Object.keys(PERMISSION_MODES);
-const PERM_ARG = PERM_IDS.join("|"); // 跟 MODE_ARG 一个写法：不带尖括号，帮助里直接印取值
+// --version、补路径等无需初始化整套权限模块。枚举、帮助和补全仍从同一份定义取值。
+function permissionIds() { return Object.keys(require("../core/safety/security").PERMISSION_MODES); }
+
 
 /**
  * 选项表。type 决定怎么吃参数：
@@ -41,22 +41,25 @@ const PERM_ARG = PERM_IDS.join("|"); // 跟 MODE_ARG 一个写法：不带尖括
  *   str    —— 必须跟一个值
  *   enum   —— 必须跟一个值，且值要在 choices 里
  *   optnum —— 可以跟一个正整数，不跟就用 fallback
- *   num    —— 必须跟一个正整数，不超过 max
+ *   num    —— 必须跟一个非负安全整数
  *   strs   —— 必须跟一个值，可以重复写几次，攒成一个数组
  * 另外 kv: true 表示值必须长成 名字=值（-i product=智能水杯），没等号当场报错。
  */
 const FLAGS = [
   { long: "project", type: "str", key: "project", arg: "<项目名>", desc: "指定桌面端已有项目；列会话和自动续接时按项目筛选" },
   { long: "mode", type: "enum", key: "mode", arg: MODE_ARG, choices: MODE_IDS, desc: "执行模式（默认 craft）" },
-  { long: "perm", type: "enum", key: "perm", arg: PERM_ARG, choices: PERM_IDS, desc: "这一次放多少权（默认按配置，改不了配置文件）" },
+  { long: "perm", type: "enum", key: "perm", get arg() { return permissionIds().join("|"); }, get choices() { return permissionIds(); }, desc: "这一次放多少权（默认按配置，改不了配置文件）" },
   { long: "workspace", short: "C", type: "str", key: "workspace", arg: "<目录>", desc: "这次在哪个目录干活（只影响本次，不改配置）" },
   { long: "file", short: "f", type: "strs", key: "files", arg: "<路径>", desc: "带一个文件/图片一起问，可以重复写几次" },
   { long: "continue", short: "c", type: "bool", key: "cont", value: true, desc: "续接最近一次 CLI 会话" },
   { long: "session", type: "str", key: "session", arg: "<id>", desc: "续接指定会话" },
   { long: "list", type: "optnum", key: "list", arg: "[n]", fallback: 10, desc: "列出最近 n 个会话（默认 10，含桌面会话）" },
   { long: "search", type: "str", key: "search", arg: "<关键词>", desc: "在 sessions 或 --list 中搜索本机会话" },
+  { long: "pinned", type: "bool", key: "pinned", value: true, desc: "列会话时只看已置顶的任务" },
+  { long: "with-files", type: "bool", key: "withFiles", value: true, desc: "列会话时只看产出过文件的任务" },
+  { long: "ids", type: "bool", key: "ids", value: true, desc: "列会话时每行只输出一个 ID（与 --json 互斥）" },
   { long: "model", short: "m", type: "str", key: "model", arg: "<名字>", desc: "本次使用的模型名称或唯一型号 ID；用 models 查看" },
-  { long: "max-steps", type: "num", key: "maxSteps", arg: "<n>", max: 500, desc: "这一次最多走几步（默认按配置，上限 500）" },
+  { long: "max-steps", type: "num", key: "maxSteps", arg: "<n>", desc: "这一次最多走几步（0 不限步数，默认按配置）" },
   { long: "profile", type: "str", key: "profile", arg: "<code|office>", desc: "这一次按写代码还是办公跑；不写就看目录，代码仓库里按写代码" },
   { long: "append-system", type: "str", key: "appendSystem", arg: "<文字>", desc: "给这一次追加一段规矩，比如「只用 TypeScript」" },
   { long: "json", type: "bool", key: "json", value: true, desc: "事件按 NDJSON 输出到 stdout，给脚本用" },
@@ -220,8 +223,8 @@ function parse(argv, spec) {
     if (f.type === "strs") { opts[f.key] = (opts[f.key] || []).concat(v); return; }
     if (f.type === "num") {
       const n = Number(v);
-      if (!/^\d+$/.test(String(v)) || n <= 0 || n > f.max) {
-        problems.push(problem("bad-number", `${source} 要跟 1 到 ${f.max} 之间的整数，你写的是 ${v}。`, ""));
+      if (!/^\d+$/.test(String(v)) || !Number.isSafeInteger(n)) {
+        problems.push(problem("bad-number", `${source} 要跟一个非负整数，你写的是 ${v}。`, ""));
         return;
       }
       opts[f.key] = n;
@@ -292,6 +295,12 @@ function parse(argv, spec) {
   const subcommand = !literalFirst && subs.some((x) => x.name === words[0]) ? words[0] : "";
   if (!problems.length && opts.search !== null && (!opts.search.trim() || !(subcommand === "sessions" || (!subcommand && opts.list)))) {
     problems.push(problem("bad-search", "--search 需要关键词，并且只能用于列会话。", '例如 openworkbuddy sessions --search "周报"。'));
+  }
+  if (!problems.length && (opts.pinned || opts.withFiles || opts.ids) && !(subcommand === "sessions" || (!subcommand && opts.list))) {
+    problems.push(problem("session-flags", "--pinned、--with-files 和 --ids 只能用于列会话。", "例如 openworkbuddy sessions --with-files --ids。"));
+  }
+  if (!problems.length && opts.ids && opts.json) {
+    problems.push(problem("session-format", "--ids 和 --json 不能同时使用。", "只取 ID 用 --ids；要会话概况用 --json。"));
   }
   if (!problems.length && opts.list && words.length && !subcommand) {
     problems.push(problem("list-has-words", `--list 只列会话，不跑任务，「${words.join(" ")}」用不上。`,

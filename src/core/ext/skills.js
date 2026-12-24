@@ -20,6 +20,7 @@ const path = require("path");
 const { dataPath } = require("../../platform/paths");
 const { isIntranet } = require("../config/intranet");
 const guard = require("../safety/skill-guard");
+const github = require("./skill-github");
 // 外挂的第二把尺子。没装就是一串 null，merge 会原样把自带那份还回来。见 toolward.js
 const toolward = require("../safety/toolward");
 const log = require("../../platform/log");
@@ -282,7 +283,7 @@ function deleteSkill(name) {
 const MAX_FILE = 5 * 1024 * 1024; // 单文件 5MB 上限，跳过超大资产
 
 /**
- * 拷进 skills/<名字>/。返回 { dest, skipped, bytes }。
+ * 拷进 skills/<名字>/。返回 { dest, skipped, bytes, files }。
  * skipped 是被 MAX_FILE 拦下的文件清单——必须往上报：以前是静默丢，
  * 技能装完少了个字体/模板，agent 跑到一半报"文件不存在"，谁也想不到是安装时吞了。
  */
@@ -290,7 +291,7 @@ function copySkillFolder(src, destName) {
   const dest = path.join(SKILLS_DIR, safeName(destName));
   fs.rmSync(dest, { recursive: true, force: true });
   const skipped = [];
-  let bytes = 0;
+  let bytes = 0, files = 0;
   const walk = (from, to, rel) => {
     fs.mkdirSync(to, { recursive: true });
     for (const e of fs.readdirSync(from, { withFileTypes: true })) {
@@ -307,6 +308,7 @@ function copySkillFolder(src, destName) {
         // 统一成小写 skill.md（Claude 系技能仓库惯用大写 SKILL.md）
         const outName = /^skill\.md$/i.test(e.name) ? "skill.md" : e.name;
         fs.copyFileSync(f, path.join(to, outName));
+        files++;
         bytes += size;
       }
     }
@@ -317,7 +319,7 @@ function copySkillFolder(src, destName) {
   } finally {
     invalidateSkillsCache();
   }
-  return { dest, skipped, bytes };
+  return { dest, skipped, bytes, files };
 }
 
 /** 目录占用字节数（给界面标体积用） */
@@ -426,10 +428,14 @@ function writeProvenance(name, info) {
 }
 
 /** 一个源目录 → 它的名字、描述、体检结果。只看不动，不碰磁盘。 */
-function inspectSkillDir(srcDir) {
-  const fmFile = fs.readdirSync(srcDir).find((f) => /^skill\.md$/i.test(f));
+function inspectSkillDir(srcDir, fallbackName) {
+  const manifests = fs.readdirSync(srcDir).filter((f) => /^skill\.md$/i.test(f));
+  if (manifests.length > 1) throw new Error("同一目录包含多个 SKILL.md，无法确定入口");
+  const [fmFile] = manifests;
+  if (!fmFile || !fs.lstatSync(path.join(srcDir, fmFile)).isFile()) throw new Error("该目录缺少普通文件 SKILL.md");
+  if (fs.statSync(path.join(srcDir, fmFile)).size > MAX_FILE) throw new Error("SKILL.md 超过 5 MB，未安装");
   const fm = parseFrontmatter(fs.readFileSync(path.join(srcDir, fmFile), "utf8"));
-  const name = safeName(fm.name || path.basename(srcDir));
+  const name = safeName(fm.name || fallbackName || path.basename(srcDir));
   /**
    * 两把尺子量同一个目录：自带的 skill-guard 一定跑，外挂的 toolward 装了才跑。
    * 它没装、崩了、超时了、换了输出格式，scanDir 一律还 null，merge 就把自带那份原样交出去——
@@ -441,17 +447,16 @@ function inspectSkillDir(srcDir) {
 }
 
 function installedFromDir(srcDir, opts = {}) {
-  const { name, description: fmDesc, scan: fresh } = inspectSkillDir(srcDir);
-  const fm = { description: fmDesc };
-  const scan = gate(opts.scan || fresh, name, opts);   // ← 拷贝之前
-  const { skipped, bytes } = copySkillFolder(srcDir, name);
+  const { name, description, scan: fresh } = opts.inspected || inspectSkillDir(srcDir);
+  const scan = gate(fresh, name, opts);   // ← 拷贝之前
+  const { skipped, bytes, files } = copySkillFolder(srcDir, name);
   writeProvenance(name, { source: opts.source, commit: opts.commit, actor: opts.actor, forced: !!opts.force, scan });
-  return { name, description: fm.description, bytes, skipped, scan: { level: scan.level, findings: scan.findings.length, hosts: scan.hosts } };
+  return { name, description, bytes, files, skipped, scan: { level: scan.level, findings: scan.findings.length, hosts: scan.hosts } };
 }
 
 /**
  * 支持的链接形式：
- * 1. 单文件：raw.githubusercontent.com/.../xxx.md 或 github.com/owner/repo/blob/branch/path/xxx.md
+ * 1. blob / raw：SKILL.md 装所在目录，其他 Markdown 仍装单文件
  * 2. 子目录：github.com/owner/repo/tree/branch/path（该目录本身是技能，或其下多个技能全装）
  * 3. 整仓库：github.com/owner/repo（根目录是技能，或扫其子目录批量安装）
  */
@@ -471,54 +476,50 @@ async function installFromGitHub(url, opts = {}) {
     );
   }
 
-  // ---- 单个 markdown 文件 ----
-  let rawUrl = null;
-  if (/^https:\/\/raw\.githubusercontent\.com\/.+\.md$/i.test(u)) rawUrl = u;
-  const blob = u.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+\.md)$/i);
-  if (blob) rawUrl = `https://raw.githubusercontent.com/${blob[1]}/${blob[2]}/${blob[3]}/${blob[4]}`;
+  const target = github.parseGitHub(u);
+  const { rawUrl, subpath, branch, repo, manifest, source } = target;
   if (rawUrl) {
-    const resp = await fetch(rawUrl, { signal: AbortSignal.timeout(30000) });
-    if (!resp.ok) throw new Error(`下载失败 HTTP ${resp.status}（确认链接可公开访问）`);
-    const raw = await resp.text();
+    const raw = (await github.download(rawUrl)).toString("utf8");
     const fm = parseFrontmatter(raw);
     const base = decodeURIComponent(rawUrl.split("/").pop()).replace(/\.md$/i, "");
-    const dirHint = decodeURIComponent(rawUrl.split("/").slice(-2, -1)[0] || "");
-    const name = safeName(fm.name || (/^skill$/i.test(base) ? dirHint : base));
+    const name = safeName(fm.name || base);
     // 单文件这条路也得过闸。以前它直接 saveSkill 落盘，等于开了个后门：
     // 同一份内容放进目录里要过检查，摘出来单独给一个 .md 链接反而不用。
     const fresh = toolward.merge(guard.scanOne("skill.md", raw), toolward.scanText("skill.md", raw, null, { subject: name }));
     const scan = gate(fresh, name, await reviewed([{ name, description: fm.description, scan: fresh }], opts, { wholeDir: false }));
     saveSkill({ name, description: fm.description, content: fm.content, _scanned: true });
     writeProvenance(name, { source: rawUrl, actor: opts.actor, forced: !!opts.force, scan });
-    return [{ name, description: fm.description, scan: { level: scan.level, findings: scan.findings.length, hosts: scan.hosts } }];
+    return [{ name, description: fm.description, files: 1, scan: { level: scan.level, findings: scan.findings.length, hosts: scan.hosts } }];
   }
 
-  // ---- 仓库 / 子目录：克隆一次拿全部 ----
-  const m = u.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)(?:\/tree\/([^/]+)(?:\/(.*))?)?$/i);
-  if (!m) throw new Error("暂不支持该链接格式；支持 github.com 仓库 / tree 子目录 / blob 单文件 / raw 直链");
-  const [, owner, repo, branch, subpath] = m;
-  const { tmp, cleanup } = cloneRepo({ owner, repo, branch, subpath });
+  const { tmp, cleanup, commit } = await github.checkout(target);
   try {
-    const root = subpath ? path.join(tmp, ...subpath.split("/")) : tmp;
-    if (!fs.existsSync(root)) throw new Error(`仓库里没有 ${subpath} 这个目录（分支 ${branch || "默认"}）`);
+    let root = tmp;
+    for (const part of subpath ? subpath.split("/") : []) {
+      root = path.join(root, part);
+      if (!fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) {
+        throw new Error(`仓库里没有 ${subpath} 这个普通目录（分支 ${branch || "默认"}）`);
+      }
+    }
     adaptLibraryAsSkill(root, opts);
-    const dirs = discoverSkillDirs(root);
+    // 明确点了 SKILL.md 时不能扩大范围，把同级或下一级的其他技能也装进去。
+    const dirs = manifest ? [root] : discoverSkillDirs(root);
     if (!dirs.length) throw new Error("该链接下没找到 skill.md / SKILL.md（技能=含 skill.md 的目录）");
-    // 记下上游这一刻是哪个 commit。「我装的时候不是这样的」这句话，只有这个数能证明。
-    let commit = "";
-    try {
-      const { spawnSync } = require("child_process");
-      const r = spawnSync("git", ["-C", tmp, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10000, windowsHide: true });
-      if (r.status === 0) commit = String(r.stdout || "").trim().slice(0, 40);
-    } catch {}
     // 先把这个仓库里的技能全扫一遍，再决定动不动手。
     // 一个链接下面可能有好几个技能（ppt-master 那种库就是），扫一个装一个的话，
     // 第三个被拦下时前两个已经落在 skills/ 里了 —— 用户看到的是「安装失败」，
     // 实际装进去两个，而且不会有人再去翻一遍。要拦就整单拦。
-    const found = dirs.map(inspectSkillDir);
+    const found = dirs.map((dir) => inspectSkillDir(dir, dir === tmp ? repo : undefined));
+    // 以前文件链接只改正文。改成整包后，技能页覆盖同名目录前也要告知用户。
+    if (manifest && !opts.review && fs.existsSync(path.join(SKILLS_DIR, found[0].name))) {
+      const { name, scan } = found[0];
+      if (scan.level === "ok") scan.level = "warn";
+      scan.findings.unshift({ level: "warn", rule: "replace-directory", file: name,
+        why: `将替换整个 skills/${name} 目录，后来添加的文件也会删除，请先备份。` });
+    }
     const ok = await reviewed(found, opts, { wholeDir: true });
     for (const it of found) gate(it.scan, it.name, ok);
-    return found.map((it) => installedFromDir(it.srcDir, { ...ok, source: u, commit, scan: it.scan }));
+    return found.map((it) => installedFromDir(it.srcDir, { ...ok, source, commit, inspected: it }));
   } finally {
     cleanup();
   }
@@ -571,40 +572,6 @@ function adaptLibraryAsSkill(root, { skillMd = "", files = null } = {}) {
   }
   fs.writeFileSync(path.join(root, "skill.md"), String(skillMd).trim() + "\n");
   return true;
-}
-
-/**
- * 浅克隆到临时目录。指定了子路径就走稀疏克隆（--filter=blob:none --sparse + sparse-checkout），
- * 只下载要的那棵子树——像 ppt-master 那种 700MB+ 的仓库，装一个子技能不该把整仓拖下来。
- * 老版本 git 不支持 --sparse，退回普通浅克隆，不因此装不上。
- */
-function cloneRepo({ owner, repo, branch, subpath }) {
-  const os = require("os");
-  const { spawnSync } = require("child_process");
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "owb-skill-"));
-  const cleanup = () => fs.rmSync(tmp, { recursive: true, force: true });
-  const url = `https://github.com/${owner}/${repo}.git`;
-  const br = branch ? ["--branch", branch] : [];
-  const run = (args) => spawnSync("git", args, { timeout: 180000, encoding: "utf8", windowsHide: true });
-
-  if (subpath) {
-    const r = run(["clone", "--depth", "1", "--filter=blob:none", "--sparse", ...br, url, tmp]);
-    if (r.status === 0) {
-      const s = run(["-C", tmp, "sparse-checkout", "set", subpath]);
-      if (s.status === 0) return { tmp, cleanup };
-      // 稀疏范围设置失败：退成全量检出，别让用户卡在这
-      run(["-C", tmp, "sparse-checkout", "disable"]);
-      return { tmp, cleanup };
-    }
-    fs.rmSync(tmp, { recursive: true, force: true });
-    fs.mkdirSync(tmp, { recursive: true });
-  }
-  const r = run(["clone", "--depth", "1", ...br, url, tmp]);
-  if (r.status !== 0) {
-    cleanup();
-    throw new Error(`git clone 失败：${(r.stderr || r.error?.message || "").trim().slice(0, 300)}`);
-  }
-  return { tmp, cleanup };
 }
 
 // ---------- 默认技能清单 ----------

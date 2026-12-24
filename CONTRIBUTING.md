@@ -4,10 +4,12 @@
 
 ## 开发环境
 
+使用 Node.js 22.13.0 或更高的 22.x，或 Node.js 24+（推荐 LTS）。
+
 ```bash
-git clone https://github.com/CatCatUncle/openworkbuddy.git
-cd openworkbuddy
-npm install
+git clone https://github.com/CatCatUncle/AijentraWork.git
+cd AijentraWork
+npm ci
 npm test        # 全套测试，用模拟 LLM，不需要 API Key
 npm start       # 改前端就直接刷新浏览器；改后端重启这条命令
 ```
@@ -20,7 +22,7 @@ npm start       # 改前端就直接刷新浏览器；改后端重启这条命�
 
 ## 代码约定
 
-- **CommonJS**（`require`，不是 `import`），Node 22+ 能直接跑，不引入编译步骤。
+- **CommonJS**（`require`，不是 `import`），不需要转译即可直接跑，不引入编译步骤。
 - **不加构建工具、不引前端框架。** 这是这个项目的产品决定，不是还没来得及做——它让任何人 clone 下来就能改。
 - **注释写「为什么」，不写「是什么」。** 代码本身说得清做了什么，值钱的是当初为什么这么选、绕开了什么坑。中文注释。
 - **新功能要带测试。** 后端加到 `test/e2e.js`（模拟 LLM，不需要 Key）；纯前端的行为加到 `test/frontend.js`（在真 Chromium 里跑）。

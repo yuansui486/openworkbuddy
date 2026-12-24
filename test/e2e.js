@@ -856,7 +856,7 @@ function testSurfaceLayerGate() {
  * 所以这个集合应当保持为空。真要加一条，就在这儿写明为什么非它不可；写不上来，就是该拦住。
  *
  * 现在有一条。为什么是它，三句话：
- *   1. **同一个人的仓库。** CatCatUncle/toolward 和 CatCatUncle/openworkbuddy 一个 owner，
+ *   1. **同一个人的仓库。** CatCatUncle/toolward 和 CatCatUncle/AijentraWork 一个 owner，
  *      不存在「替别人带路」这回事，商标和背书的顾虑一条都不成立。
  *   2. **不是推荐，是接线。** toolward.js 真的会去调它的命令行，技能和连接器装之前多扫一遍。
  *      装它的人需要那个地址才能装；不给链接，README 上那句「装了更安全」就是一句空话。
@@ -1007,8 +1007,8 @@ function testDocLinkGate() {
     if (seg.length >= 3) slugs.add(seg.slice(-2).join("/"));
   }
 
-  slugs.forEach((sl) => assert(sl === "CatCatUncle/openworkbuddy" || REFERENCE_REPOS.has(sl), "README 里出现了未经允许的仓库地址：" + sl));
-  assert(slugs.has("CatCatUncle/openworkbuddy"), "README 里没找到本仓库地址");
+  slugs.forEach((sl) => assert(sl === "CatCatUncle/AijentraWork" || REFERENCE_REPOS.has(sl), "README 里出现了未经允许的仓库地址：" + sl));
+  assert(slugs.has("CatCatUncle/AijentraWork"), "README 里没找到本仓库地址");
   // shields 的 release 徽章在没发过 release 时会渲染成 "no releases or repo not found"。
   // 用本地 git tag 当代理：发布都是从 tag 切的，打了 tag 这条自然放行，不用另外维护标记
   if (/img\.shields\.io\/github\/v\/release/.test(readme)) {
@@ -5769,7 +5769,7 @@ function testImSessionStore() {
   assert(/setInterval\(\(\) => \{ if \(!document\.hidden\) refreshImStatus\(\); \}, 15000\);/.test(a01Im), "IM 状态轮询没按窗口可见性收着");
   assert(/visibilitychange[\s\S]{0,120}refreshImStatus\(\)/.test(a01Im), "切回窗口没有立刻补一次 IM 状态");
   const app05 = fs.readFileSync(path.join(__dirname, "..", "public", "js", "app-05.js"), "utf8");
-  assert(app05.includes("const IM_CHANNELS = [") && app05.includes("远程指挥") && app05.includes("结果推送") && app05.includes("上下文管理"), "助理设置页没按分区渲染");
+  assert(app05.includes("const IM_CHANNELS = [") && app05.includes("消息接收与回复") && app05.includes("添加更多连接") && app05.includes("结果推送") && app05.includes("上下文管理"), "消息渠道设置页没按分区渲染");
   assert(app05.includes("取消连接") && app05.includes("确认断开？"), "取消连接没有两步确认");
   assert(!/<div class="card-item">\s*<div class="t">飞书机器人/.test(app05), "旧版平铺的飞书说明块还在");
   const html = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
@@ -6141,6 +6141,19 @@ function testPathSafety() {
  *    它一抛，整条任务就跟着炸）；② desktop_pet 工具在服务端模式下必须如实报错，绝不能假装做好了。
  */
 async function testDesktopPet() {
+  const { spawnSync } = require("child_process");
+  const headless = spawnSync(process.execPath, ["-e", `
+    const assert = require("node:assert/strict");
+    const loader = require("node:module"), load = loader._load;
+    let attempted = false;
+    loader._load = function (name, ...args) {
+      if (name === "electron") { attempted = true; throw new Error("desktop binary absent"); }
+      return load.call(this, name, ...args);
+    };
+    assert.equal(require(process.argv[1]).create(), null);
+    assert.equal(attempted, false, "纯 Node 不应加载会按需下载桌面二进制的 Electron 模块");
+  `, modPath("pet")], { encoding: "utf8", timeout: 5000 });
+  assert.strictEqual(headless.status, 0, headless.stderr || String(headless.error || ""));
   const pet = require(modPath("pet"));
   // ① 空壳降级：全套方法在纯 node 下都得安静地什么都不做
   assert.strictEqual(pet.create(), null, "纯 node 模式不该真造出宠物窗口");
@@ -8254,12 +8267,12 @@ async function testSessionSearchLive() {
     if (data) r.write(data);
     r.end();
   });
-  const search = async (port, cookie, q) =>
-    (await req(port, "GET", "/api/sessions/search?q=" + encodeURIComponent(q), null, cookie)).json || {};
+  const search = async (port, cookie, q, scope = "") =>
+    (await req(port, "GET", "/api/sessions/search?q=" + encodeURIComponent(q) + "&scope=" + scope, null, cookie)).json || {};
 
   // 三条会话：标题一律起得跟人会搜的词不沾边，逼着检索去翻正文和产出文件名
   const sessions = {
-    s_a1: { title: "本周工作小结", user: "", turns: [["帮我把这周的进展写成周报，发给主管", "好的，周报已经生成。"]], files: ["周报-0918.docx"] },
+    s_a1: { title: "本周工作小结", user: "", turns: [["帮我把这周的进展写成周报，发给主管", "好的，周报已经生成。"]], files: [] },
     s_a2: { title: "表格清洗", user: "", turns: [["这个 csv 里有很多重复的行，帮我挑出来去掉", "已去重，共删除 128 行。"]], files: ["清洗结果.xlsx"] },
     s_b1: { title: "别人的活儿", user: "", turns: [["帮我把这周的进展写成周报", "好。"]], files: ["周报-别人的.docx"] },
   };
@@ -8297,7 +8310,7 @@ async function testSessionSearchLive() {
         ] });
       }
       fs.writeFileSync(path.join(dir, id + ".json"), JSON.stringify({
-        title: s.title, user: s.user, transcript, history: [], updated_at: Date.now(), lane: "work",
+        title: s.title, user: s.user, transcript, history: [], updated_at: Date.now(), lane: "work", pinned_at: id === "s_a1" ? 123 : 0,
       }));
     }
 
@@ -8312,6 +8325,13 @@ async function testSessionSearchLive() {
     // ② 产出文件名命中：只记得导出过一个 xlsx
     const r2 = await search(port, ca, "xlsx");
     assert(r2.hits.length === 1 && r2.hits[0].why === "产出文件", "文件名没进搜索范围：" + JSON.stringify(r2.hits).slice(0, 300));
+
+    const pinned = await search(port, ca, "周报", "pinned");
+    const withFiles = await search(port, ca, "xlsx", "files");
+    const excluded = await search(port, ca, "周报", "files");
+    assert(pinned.scanned === 1 && pinned.hits[0]?.id === "s_a1", "置顶结果或范围不对");
+    assert(withFiles.scanned === 1 && withFiles.hits[0]?.id === "s_a2", "有文件筛选没按实际产出过滤");
+    assert(excluded.scanned === 1 && excluded.hits.length === 0, "筛选后不能包含其他用户或无文件会话");
 
     // ③ 没走语义要明说，不许悄悄降级
     assert(r2.semantic === false && /没走/.test(r2.note || ""),
@@ -8330,6 +8350,18 @@ async function testSessionSearchLive() {
     // ⑤ 反向对照：不相干的词一条都不给
     const r5 = await search(port, ca, "今天天气怎么样");
     assert((r5.hits || []).length === 0, "不相干的词也硬凑了几条出来：" + JSON.stringify(r5.hits).slice(0, 200));
+
+    // 热缓存不能让筛选继续显示已更新或已删除的会话。
+    const changedPath = path.join(dir, "s_a2.json");
+    const changedSession = JSON.parse(fs.readFileSync(changedPath, "utf8"));
+    changedSession.transcript = [{ type: "user", text: "橙子库存" }];
+    fs.writeFileSync(changedPath, JSON.stringify(changedSession));
+    fs.utimesSync(changedPath, 1600000000, 1600000000);
+    const changedHit = await search(port, ca, "橙子库存");
+    assert(changedHit.hits[0]?.id === "s_a2" && (await search(port, ca, "xlsx", "files")).scanned === 0,
+      "文件变化后没有重建摘要或产出筛选");
+    fs.unlinkSync(changedPath);
+    assert((await search(port, ca, "橙子库存")).hits.length === 0, "已删除会话还在搜索里");
 
     // ⑥ 没登录就搜不了：这扇门跟别的门同一道闸
     const anon = await req(port, "GET", "/api/sessions/search?q=" + encodeURIComponent("周报"));
@@ -10228,6 +10260,7 @@ async function main() {
   testCollectSources();
   testJsonStore();
   testImSessionStore();
+  await testConversationEdits();
   testAccountStore();
   testCreditsGate();
   testCachedLedger();
@@ -10912,8 +10945,9 @@ async function testGoalOnLocalEngine() {
   // ③ 拆解歪了要退化成「目标原文一条」并且把原因写到卡上（不是静默）
   const card = fs.readFileSync(path.join(__dirname, "..", "public", "js", "app-02.js"), "utf8");
   assert(/gc-note/.test(card) && /gc-paused/.test(card) && /gc-go/.test(card), "目标卡没有「为什么不动 / 停了 / 接着冲」这三样");
-  assert(/paused/.test(src) && /自动补跑已用满/.test(src), "服务端跑满轮数后没告诉前端「停了、为什么停」");
-  console.log("  ✓ Goal 模式：拆解/验收改走本机引擎（不花 API 额度）、失败留痕、跑满轮数说清并能接着冲");
+  assert(/sess\.goal\.paused = round\.paused;\s*if \(sess\.goal\.paused\) \{\s*send\(\{ type: "goal", goal: sess\.goal \}\)/.test(src),
+    "服务端没有把验收后的暂停原因发给目标卡");
+  console.log("  ✓ Goal 模式：拆解/验收走本机引擎，失败和无进展暂停都有提示");
 }
 
 /**
@@ -12139,6 +12173,13 @@ async function testThinkingSettingsApi() {
     assert(bad.code >= 400, "乱写的档位居然存进去了（HTTP " + bad.code + "）");
     const s2 = await req("GET", "/api/settings");
     assert(s2.json.agent.thinking === "off", "写错一次就把用户原来的档位冲掉了：" + s2.json.agent.thinking);
+    for (const max_steps of [250, 0]) {
+      const steps = await req("POST", "/api/settings", { agent: { max_steps } });
+      assert.equal(steps.code, 200, steps.body);
+      assert.equal((await req("GET", "/api/settings")).json.agent.max_steps, max_steps, "步数上限保存时被改了");
+    }
+    assert.equal((await req("POST", "/api/settings", { agent: { max_steps: -1 } })).code, 400);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8")).agent.max_steps, 0, "不限步数必须持久化");
 
     const t = await req("GET", "/api/thinking");
     assert(t.json && Array.isArray(t.json.levels) && t.json.levels.length === 5, "/api/thinking 没给出五个档位");
@@ -13107,9 +13148,9 @@ function testReadmeFrontGate() {
   assert(/\(README\.en\.md\)|href="README\.en\.md"/.test(zh) && /\(README\.md[)#]|href="README\.md/.test(en), "中英 README 没有互相链接");
   for (const [name, t] of [["README.md", zh], ["README.en.md", en]]) {
     const slugs = new Set([...t.matchAll(/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?[/"?)\s]/g)].map((m) => m[1]));
-    const strays = [...slugs].filter((sl) => sl !== "CatCatUncle/openworkbuddy" && !REFERENCE_REPOS.has(sl));
-    assert(slugs.has("CatCatUncle/openworkbuddy") && strays.length === 0, name + " 指向了别的仓库：" + strays.join(","));
-    assert(/img\.shields\.io\/github\/stars\/CatCatUncle\/openworkbuddy/.test(t), name + " 缺 Star 徽章");
+    const strays = [...slugs].filter((sl) => sl !== "CatCatUncle/AijentraWork" && !REFERENCE_REPOS.has(sl));
+    assert(slugs.has("CatCatUncle/AijentraWork") && strays.length === 0, name + " 指向了别的仓库：" + strays.join(","));
+    assert(/img\.shields\.io\/github\/stars\/CatCatUncle\/AijentraWork/.test(t), name + " 缺 Star 徽章");
   }
   // 首屏三句差异
   const why = zh.split(/^## 为什么是它\s*$/m)[1];
@@ -14068,8 +14109,8 @@ function releasePipelineDrift(src) {
 
   // —— 一键安装的用法说明里还留着占位符 = 照着复制的人拿到 404
   if (/<你的仓库>/.test(ish)) miss.push("install.sh 的 curl 用法说明里还是占位符仓库地址");
-  if (/pnpm install/.test(ish) && !/--no-frozen-lockfile/.test(ish)) {
-    miss.push("install.sh 走 pnpm 但没关 frozen-lockfile：仓库不带 pnpm-lock.yaml，CI 环境下会直接装不上");
+  if (!/^npm ci --include=dev\b/m.test(ish)) {
+    miss.push("install.sh 没按 package-lock.json 安装包含桌面开发环境的依赖");
   }
   if (/\[ -t 1 \]/.test(ish) && !/\[ -t 0 \]/.test(ish)) {
     miss.push("install.sh 的交互守卫只判 stdout：curl | bash 时 read 撞 EOF，set -e 会让脚本装完反而报失败");
@@ -14123,8 +14164,8 @@ function testReleasePipeline() {
     ["免安装版又多产一个合体包", { "electron-builder.config.js": src["electron-builder.config.js"].replace("buildUniversalInstaller: false", "x: 1") }],
     ["Linux 目标配了但流水线不打", { "package.json": src["package.json"].replace('"dist:mac"', '"dist:linux": "x",\n    "dist:mac"') }],
     ["AppImage 配了但上传路径不收它", { "electron-builder.config.js": src["electron-builder.config.js"].replace("portable: {", 'linux: { target: "AppImage" },\n  portable: {') }],
-    ["curl 用法说明退回占位符", { "install.sh": src["install.sh"].replace("CatCatUncle/openworkbuddy/main/install.sh", "<你的仓库>/main/install.sh") }],
-    ["pnpm 分支又吃 frozen-lockfile", { "install.sh": src["install.sh"].replace(" --no-frozen-lockfile", "") }],
+    ["curl 用法说明退回占位符", { "install.sh": src["install.sh"].replace("CatCatUncle/AijentraWork/main/install.sh", "<你的仓库>/main/install.sh") }],
+    ["一键安装不再使用锁文件", { "install.sh": src["install.sh"].replace("npm ci --include=dev", "npm install") }],
     ["curl | bash 装完反而报失败", { "install.sh": src["install.sh"].replace("[ -t 0 ] && ", "") }],
     ["「这一版改了什么」那个脚本没了", { "scripts/release-notes.js": "" }],
     ["算出来了却没摆进正文", { ".github/workflows/release.yml": src[".github/workflows/release.yml"].replace("${{ steps.notes.outputs.md }}", "") }],
@@ -16010,6 +16051,82 @@ async function testImInboundMedia() {
   console.log("✅ IM 收附件：四渠道真下载 · 补扩展名/不覆盖/挡穿越/限大小 · CDN 密文解得开 · 认不出的类型也留一句话");
 }
 
+async function testConversationEdits() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "owb-chat-edits-"));
+  const stamp = new Date().toISOString();
+  const sessionDir = path.join(home, "data", "sessions");
+  const sourcePath = path.join(sessionDir, "s_original.json");
+  const source = {
+    title: "材料讨论", user: "owner", project: "工作", lane: "office",
+    history: [{ role: "user", content: "含后续回复的旧压缩摘要" }],
+    engine_sessions: { codex: "original-thread" },
+    imported: { source: "codex", id: "original-thread" },
+    transcript: [
+      { type: "user", text: "第一问" },
+      { type: "assistant", events: [{ type: "text", delta: "第一答" }] },
+      { type: "user", text: "第二问", at: stamp },
+      { type: "assistant", at: stamp, events: [
+        { type: "text", delta: "将被删除的第二答" },
+        { type: "interject", interjectId: "note-1", text: "我补充的材料" },
+      ] },
+      { type: "user", text: "第三问" },
+      { type: "assistant", events: [{ type: "text", delta: "第三答" }] },
+    ],
+  };
+  fs.mkdirSync(sessionDir, { recursive: true });
+  fs.writeFileSync(sourcePath, JSON.stringify(source));
+  fs.writeFileSync(path.join(home, "data", "users.json"), JSON.stringify({
+    users: [{ username: "owner", role: "admin" }, { username: "other", role: "member" }],
+    tokens: { t_owner: { user: "owner", at: Date.now() }, t_other: { user: "other", at: Date.now() } },
+  }));
+  const boot = bootRealServer({ OPENWORKBUDDY_HOME: home, OPENWORKBUDDY_DATA_DIR: path.join(home, "data") });
+  let passed = false;
+  try {
+    const { up, port, why } = await boot.wait();
+    assert(up, why);
+    const request = async (method, url, body, actor = "owner") => {
+      const resp = await fetch(`http://127.0.0.1:${port}` + url, {
+        method, headers: { "content-type": "application/json", ...(actor ? { cookie: "openworkbuddy_token=t_" + actor } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return { status: resp.status, json: await resp.json() };
+    };
+    const original = "/api/session/s_original";
+    assert.strictEqual((await request("POST", original + "/branch", { turn: 0, at: "" }, "")).status, 401);
+    assert.strictEqual((await request("POST", original + "/branch", { turn: 0, at: "" }, "other")).status, 403);
+    assert.strictEqual((await request("DELETE", original + "/reply", { turn: 1, at: stamp }, "other")).status, 403);
+    const { status, json } = await request("POST", original + "/branch", { turn: 0, at: "" });
+    assert.strictEqual(status, 201, JSON.stringify(json));
+    const sid = json.session.id;
+    assert.notStrictEqual(sid, "s_original");
+    const branchPath = path.join(sessionDir, sid + ".json");
+    const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
+    const branch = read(branchPath);
+    assert.deepStrictEqual(branch.transcript, source.transcript.slice(0, 2));
+    assert.deepStrictEqual(branch.history.map(m => m.content || m.text), ["第一问", "第一答"]);
+    assert(!branch.engine_sessions && !branch.imported && !branch.dir);
+    const catalog = (await request("GET", "/api/sessions")).json.sessions;
+    assert.strictEqual(catalog.find(row => row.id === sid)?.created_at, branch.created_at);
+    assert.deepStrictEqual(read(sourcePath), source, "分支不能写回来源对话");
+    assert.strictEqual((await request("DELETE", original + "/reply", { turn: 1, at: "stale" })).status, 409);
+    assert.strictEqual((await request("DELETE", original + "/reply", { turn: 1, at: stamp })).status, 200);
+    const edited = read(sourcePath);
+    assert(edited.transcript[3].deleted);
+    assert.deepStrictEqual(edited.history.map(m => m.content || m.text), ["第一问", "第一答", "第二问", "我补充的材料", "第三问", "第三答"]);
+    assert(!edited.engine_sessions && edited.conversation_edited);
+    assert.strictEqual((await request("DELETE", original + "/reply", { turn: 1, at: stamp })).status, 409);
+    assert.deepStrictEqual((await request("GET", original)).json.transcript, edited.transcript);
+    assert.strictEqual((await request("DELETE", "/api/session/" + sid, { trash_files: false })).status, 200);
+    assert(!fs.existsSync(branchPath));
+    assert.deepStrictEqual(read(sourcePath), edited, "删除分支只影响分支");
+    passed = true;
+    console.log("✓ 对话分支与删除回复：归属、旧记录、历史上下文、过期锚点和独立删除");
+  } finally {
+    boot.child.kill();
+    await dropTempHome(home, passed, boot.child);
+  }
+}
+
 /**
  * IM 凭证不许被空输入冲掉。
  *
@@ -16037,11 +16154,11 @@ async function testImCredentialGuard() {
   const child = booted.child;
   const { up, port, why: bootWhy } = await booted.wait();
 
-  const req = (method, p, body) => new Promise((resolve) => {
+  const req = (method, p, body, signedIn = true) => new Promise((resolve) => {
     const data = body === undefined ? null : JSON.stringify(body);
     const r = http.request({
       host: "127.0.0.1", port, path: p, method,
-      headers: { Cookie: "openworkbuddy_token=" + token, ...(data ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) } : {}) },
+      headers: { ...(signedIn ? { Cookie: "openworkbuddy_token=" + token } : {}), ...(data ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) } : {}) },
     }, (res) => {
       let b = "";
       res.on("data", (c) => (b += c));
@@ -16095,6 +16212,20 @@ async function testImCredentialGuard() {
     assert.deepStrictEqual(st.json.feishu.missing, ["App Secret"],
       "没点名缺哪半边，用户只能看见「未连接」瞎猜：" + JSON.stringify(st.json.feishu.missing));
     assert(!JSON.stringify(st.json).includes("cli_e2e0001"), "状态接口把 App ID 原样吐出来了，日志/截图会泄露");
+
+    const connections = "/im/connections";
+    assert.strictEqual((await req("GET", connections, undefined, false)).code, 401);
+    const one = await req("POST", connections, { type: "feishu", name: "回调一" });
+    const two = await req("POST", connections, { type: "feishu", name: "回调二" });
+    assert.strictEqual(one.code, 201, one.body);
+    assert.strictEqual(two.code, 201, two.body);
+    assert.notStrictEqual(one.json.connection.callback, two.json.connection.callback);
+    const first = connections + "/" + one.json.connection.id;
+    assert.strictEqual((await req("PATCH", first, { settings: { verification_token: "e2e-callback" } })).code, 200);
+    const check = await req("POST", one.json.connection.callback, { type: "url_verification", challenge: "digest", token: "e2e-callback" }, false);
+    assert.strictEqual(check.json?.challenge, "digest", check.body);
+    assert.strictEqual((await req("DELETE", first)).code, 200);
+    assert.deepStrictEqual((await req("GET", connections)).json.connections.map(c => c.name), ["回调二"]);
 
     console.log("✅ IM 凭证保护：空输入冲不掉已存凭证（飞书断连的真因）· 取消连接真能清 · 只填一半时点名缺哪个");
   } finally {

@@ -9,6 +9,14 @@ each message says *why*, not *which file*, so it reads better than this list.
 
 ## 2026
 
+- **Dec 21** v0.23.1: Installing from a GitHub `SKILL.md` link now includes scripts, templates and other files in the same folder. The desktop app uses the system proxy and tries a ZIP download if Git fails. Reinstall previously incomplete skills to restore missing files. Installation reports show file counts and warn about skipped files over 5 MB. Network errors identify the host and, when available, the underlying error code.
+
+- **Dec 13** v0.23.0: Filter history by pinned tasks and generated files, navigate with the keyboard, and use --pinned, --with-files and --ids in the CLI. Reduce repeated rendering for long replies and background conversations. Improve search and startup checks.
+
+- **Dec 6** v0.22.0: Branch from a completed reply, delete a single reply, or delete an entire conversation. Connect multiple Lark bots, WeChat accounts, and WeCom apps to one login. History search waits for Chinese input composition, filters titles immediately, cancels older requests, and keeps title matches if conversation search fails.
+
+- **Dec 4** v0.21.8: Allow more than 100 task steps and set the limit to 0 for unlimited execution in settings or the CLI. Goal mode checks unmet criteria and resumes at step and time limits, skipping an extra model summary. Three consecutive rounds without new verified progress pause the goal. The Windows installer bundles a CLI console runtime and seeds missing configuration on first use. The portable edition preserves the installed launcher, and stale launchers show how to recover.
+
 - **Dec 2** v0.21.2: Use the up arrow on a queued message to send it to the running task with its attachments and notes. If delivery fails, the message keeps its place in the queue.
 
 - **Dec 1** v0.21.1: Start the first model request alongside the workspace scan and attempt history compaction once per step. Discover skills by task or by name and load their instructions on demand. Add follow-ups to running or queued tasks. The CLI can list sessions, resume an exact session, emit structured output, and set provider-specific reasoning effort. Web and desktop expose reasoning controls for supported models.

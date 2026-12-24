@@ -2073,8 +2073,8 @@ async function renderHubSkills(box) {
   const missing = (hubState._defaults || []).filter(s => !s.installed);
   box.innerHTML = `
     ${po ? `<div class="ex-editor hub-install-box">
-      <div class="hub-sec-title">${ic("download")} 从 GitHub 安装 <span class="sub">支持整仓库、tree 子目录、blob 单文件和 raw 直链；安装后立即生效</span></div>
-      <div class="row"><input id="sk-url" placeholder="粘贴 GitHub 技能地址，例如 anthropics/skills/tree/main/skills/docx" style="flex:1">
+      <div class="hub-sec-title">${ic("download")} 从 GitHub 安装 <span class="sub">用仓库、tree 目录或 SKILL.md 链接安装技能包；其他 .md 仅装单文件</span></div>
+      <div class="row"><input id="sk-url" placeholder="粘贴 GitHub 技能地址，例如 https://github.com/anthropics/skills/tree/main/skills/docx" style="flex:1">
         <button class="btn-brand" id="sk-install" style="flex:none">安装</button></div>
       <div id="sk-install-msg" class="ab-empty" style="margin-top:6px"></div>
     </div>` : ""}
@@ -2160,7 +2160,11 @@ async function renderHubSkills(box) {
         body: JSON.stringify({ url, ...extra }) });
       const d = await resp.json().catch(() => ({}));
       if (resp.ok) {
-        setMsg(msg, "circle-check", `已安装 ${d.installed.length} 个：${d.installed.map(s => s.name).join("、")}`, "ok");
+        const skipped = d.installed.flatMap(s => s.skipped || []);
+        const names = d.installed.map(s => s.name + (s.files ? `（${s.files} 个文件）` : "")).join("、");
+        setMsg(msg, "circle-check", `已安装 ${d.installed.length} 个：${names}`, "ok");
+        if (skipped.length) toast(`注意：${skipped.length} 个文件超过 5 MB，未安装：${skipped.slice(0, 3).map(s => s.path).join("、")}`);
+        hubState._defaults = null;
         setTimeout(renderHubPage, 1000);
         return;
       }

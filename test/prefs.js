@@ -743,7 +743,7 @@ async function runSourcePins() {
      "  └ 顺序钉子：数据目录那条写在端口 EACCES 前面（写后面就永远轮不到）");
 
   // bootAdvice：开机闸门已经查出病因的三种死法，页面上不许再去猜。
-  // 闸门给的是中文人话（「依赖还没装…跑一次 npm install」），bootHint 认的是 Cannot find module、
+  // 闸门给的是中文人话（「依赖还没装…跑一次 npm ci」），bootHint 认的是 Cannot find module、
   // EADDRINUSE 这些英文报错——一条都对不上，于是最知道该怎么修的三种情况，
   // 启动失败页的大标题全是「服务端启动时崩了，把这行贴到 issue 里」。
   const bootAdviceRaw = new Function("bootHint",
@@ -752,8 +752,8 @@ async function runSourcePins() {
   const bc = require(mod("boot-check"));
   for (const [what, facts, want] of [
     ["Node 太老", { nodeVersion: "v16.20.2", missingDeps: [] }, /nodejs\.org|nvm/],
-    ["源码版依赖没装", { nodeVersion: "v20.0.0", missingDeps: ["express"] }, /npm install/],
-    ["装机版缺文件", { nodeVersion: "v20.0.0", missingDeps: ["express"], packaged: true }, /重新下载|Releases/],
+    ["源码版依赖没装", { nodeVersion: "v22.13.0", missingDeps: ["express"] }, /npm ci/],
+    ["装机版缺文件", { nodeVersion: "v22.13.0", missingDeps: ["express"], packaged: true }, /重新下载|Releases/],
   ]) {
     const p = bc.bootProblem(facts);
     const err = Object.assign(new Error(p.title + " " + p.fix), { bootProblem: p });
@@ -806,11 +806,11 @@ async function runSourcePins() {
   ok(/照着这句做/.test(f.calls.box[0]) && /\/tmp\/ow\.log/.test(f.calls.box[0]), "  └ 框里有人话建议，也有日志路径");
   eq(f.calls.exit[0], 1, "  └ 然后退进程，别留一个僵尸进程占着单实例锁");
   // 没有窗口那条路（Windows 上「双击没反应」的正解）也得走同一套话：
-  // 系统报错框是这时候唯一的出口，在它里面写「去提 issue」而不是「跑一次 npm install」，
+  // 系统报错框是这时候唯一的出口，在它里面写「去提 issue」而不是「跑一次 npm ci」，
   // 等于把已经查出来的病因又埋回去
   f = mkFatal({});
-  f.fatal("测试阶段", Object.assign(new Error("依赖还没装"), { bootProblem: { title: "依赖还没装（找不到 express）。", fix: "在项目目录里跑一次 npm install。" } }));
-  ok(/npm install/.test(f.calls.box[0]),
+  f.fatal("测试阶段", Object.assign(new Error("依赖还没装"), { bootProblem: { title: "依赖还没装（找不到 express）。", fix: "在项目目录里跑一次 npm ci。" } }));
+  ok(/npm ci/.test(f.calls.box[0]),
      "★系统报错框里也是闸门那句该怎么修★ 没有窗口的时候，这个框是唯一的出口", f.calls.box[0]);
   ok(!/照着这句做/.test(f.calls.box[0]), "  └ 没有绕回去猜（猜出来的那句在这儿是错的）");
   // 启动到一半他点了关窗：窗口一销毁，还没跑完的启动流程撞上死窗口抛错，又走到这里
@@ -841,14 +841,14 @@ async function runSourcePins() {
   };
   {
     const { show, seen } = mkPage();
-    show(Object.assign(new Error("依赖还没装（找不到 express）。 在项目目录里跑一次 npm install。"),
-      { bootProblem: { title: "依赖还没装（找不到 express）。", fix: "在项目目录里跑一次 npm install。" } }));
+    show(Object.assign(new Error("依赖还没装（找不到 express）。 在项目目录里跑一次 npm ci。"),
+      { bootProblem: { title: "依赖还没装（找不到 express）。", fix: "在项目目录里跑一次 npm ci。" } }));
     const page = decodeURIComponent(seen.url.replace(/^data:text\/html;charset=utf-8,/, ""));
     const big = (page.match(/<p>([^<]*)<\/p>/) || [])[1] || "";
     const box = (page.match(/<pre>([\s\S]*?)<\/pre>/) || [])[1] || "";
-    ok(/npm install/.test(big), "★启动失败页的大标题就是该怎么修★", big);
+    ok(/npm ci/.test(big), "★启动失败页的大标题就是该怎么修★", big);
     ok(/找不到 express/.test(box), "  └ 红框里放的是结论（缺了谁）", box);
-    ok(!/npm install/.test(box), "★解法不在红框里重复第二遍★ 红色等宽字看着像又一条报错，而它其实是解法", box);
+    ok(!/npm ci/.test(box), "★解法不在红框里重复第二遍★ 红色等宽字看着像又一条报错，而它其实是解法", box);
   }
   {
     // 反向对照：不是闸门查出来的错，红框里照旧是原始报错——那才是贴 issue 时要的物证

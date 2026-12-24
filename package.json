@@ -1,17 +1,21 @@
 {
   "name": "openworkbuddy",
-  "version": "0.21.2",
-  "description": "OpenWorkBuddy — 本机优先的 AI 办公工作台（自然语言下任务，AI 自主规划执行，交付 PPT/Word/Excel 等成果文件）",
+  "version": "0.23.1",
+  "description": "Aijentra Work（原 OpenWorkBuddy）— 本地桌面 AI Agent，支持自选模型、本机 CLI、团队自托管和可编辑的 PPTX、DOCX、XLSX 文件交付。",
+  "keywords": ["aijentra-work", "openworkbuddy", "desktop-agent", "local-first", "office-automation", "self-hosted", "mcp", "cli"],
+  "bugs": { "url": "https://github.com/CatCatUncle/AijentraWork/issues" },
   "type": "commonjs",
   "main": "electron-main.js",
   "engines": {
-    "node": ">=22"
+    "node": "^22.13.0 || >=24"
   },
   "scripts": {
     "start": "node server.js",
     "app": "bash scripts/run-app.sh",
     "test": "node test/all.js",
     "verify:lean": "node docs/formal/verify.js",
+    "docs:build": "node scripts/build-alternatives.js",
+    "docs:check": "node test/docs-seo.js",
     "stats": "node scripts/stats.js",
     "skill-hashes": "node scripts/skill-hashes.js",
     "test:e2e": "node test/e2e.js",
@@ -24,7 +28,7 @@
     "validate-plugins": "node scripts/validate-plugins.js",
     "dist:mac": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --config electron-builder.config.js --mac --publish never",
     "build:sandbox": "node scripts/build-sandbox.js",
-    "dist:win": "electron-builder --config electron-builder.config.js --win --publish never",
+    "dist:win": "node scripts/build-win-cli.js && electron-builder --config electron-builder.config.js --win --publish never",
     "pack": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --config electron-builder.config.js --dir"
   },
   "dependencies": {
@@ -43,7 +47,8 @@
     "mermaid": "^11.17.0",
     "nodemailer": "^10.6.1",
     "pptxgenjs": "^3.12.0",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "undici": "7.30.2"
   },
   "devDependencies": {
     "@types/node": "^22.20.4",
@@ -57,10 +62,10 @@
   },
   "license": "PolyForm-Noncommercial-1.0.0",
   "author": "OpenWorkBuddy Contributors",
-  "homepage": "https://github.com/CatCatUncle/openworkbuddy",
+  "homepage": "https://github.com/CatCatUncle/AijentraWork",
   "repository": {
     "type": "git",
-    "url": "https://github.com/CatCatUncle/openworkbuddy.git"
+    "url": "https://github.com/CatCatUncle/AijentraWork.git"
   },
   "overrides": {
     "image-size": "^2.1.0",

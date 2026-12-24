@@ -14,7 +14,7 @@
 
 set -euo pipefail
 
-REPO_URL="${OPENWORKBUDDY_REPO:-https://github.com/CatCatUncle/openworkbuddy.git}"
+REPO_URL="${OPENWORKBUDDY_REPO:-https://github.com/CatCatUncle/AijentraWork.git}"
 DIR="${OPENWORKBUDDY_DIR:-$HOME/openworkbuddy}"
 
 DOMAIN=""

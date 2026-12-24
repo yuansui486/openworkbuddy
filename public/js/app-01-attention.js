@@ -365,7 +365,7 @@ async function loadScheduleInbox() {
     syncAttentionInbox();
   }
 }
-function attentionInboxRows() {
+function attentionInboxRows(sorted = true) {
   const rows = new Map(), byId = new Map(sessions.map(s => [s.id, s]));
   const add = (id, title, cli) => {
     if (!id || attnGone.has(id)) return;
@@ -391,7 +391,8 @@ function attentionInboxRows() {
   for (const [id, row] of inboxHistory()) if (!rows.has(id) && !attnGone.has(id)) rows.set(id, { ...row, title: stripSceneTag((byId.get(id) || {}).title || row.title) });
   // 收件箱是时间线：已读和执行成败只改变标记，不改变位置。
   // 旧失败一直排在最新成功前面，会让用户误以为今天的通知丢了。
-  return [...rows.values()].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
+  const all = [...rows.values()];
+  return sorted ? all.sort((a, b) => b.at - a.at || a.id.localeCompare(b.id)) : all;
 }
 /** 阅读通知不会批准操作、回答问题或停止任务；这些待办继续保留角标。 */
 function markInboxRead(rows = attentionInboxRows()) {
@@ -417,16 +418,29 @@ function syncAttentionInbox() {
   if (typeof document === "undefined" || typeof document.getElementById !== "function") return;
   const button = document.getElementById("inbox-toggle"), panel = document.getElementById("attention-inbox"), badge = document.getElementById("inbox-count");
   if (!button || !panel || !badge) return;
-  const all = attentionInboxRows();
+  // 角标要同步更新；列表在打开按钮的 click 里同步补齐，不必每次切换任务都排版几百条通知。
+  const all = attentionInboxRows(!panel.hidden);
+  let unread = 0;
+  for (const r of all) if (!r.read && r.state !== "running") unread++;
+  const count = unread > 99 ? "99+" : String(unread);
+  if (badge.hidden !== !unread) badge.hidden = !unread;
+  if (badge.textContent !== count) badge.textContent = count;
+  const label = unread ? `${attnT("收件箱")} · ${unread} ${attnT("未读")}` : attnT("收件箱");
+  if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+  if (panel.hidden) {
+    // 不让隐藏的 DOM 留着上一账号的通知。
+    if (panel._inboxHtml) { panel.replaceChildren(); panel._inboxHtml = ""; }
+    return;
+  }
   const rows = all.filter(r => inboxFilter === "schedule" ? r.id.startsWith("__schedule__:") : inboxFilter !== "unread" || (!r.read && r.state !== "running"));
-  const unread = all.filter((r) => !r.read && r.state !== "running").length;
-  badge.hidden = !unread;
-  badge.textContent = unread > 99 ? "99+" : String(unread);
-  button.setAttribute("aria-label", unread ? `${attnT("收件箱")} · ${unread} ${attnT("未读")}` : attnT("收件箱"));
   const focusedId = panel.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.inboxId : "";
+  // 同一次渲染只建一个格式器，下次打开仍能响应系统时区变化。
+  let shortTime;
   const time = at => {
     const date = new Date(at);
-    return at && Number.isFinite(date.getTime()) ? ` · <time datetime="${date.toISOString()}" title="${esc(date.toLocaleString())}">${esc(date.toLocaleString([], { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }))}</time>` : "";
+    if (!at || !Number.isFinite(date.getTime())) return "";
+    shortTime ||= new Intl.DateTimeFormat(undefined, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    return ` · <time datetime="${date.toISOString()}" title="${esc(date.toLocaleString())}">${esc(shortTime.format(date))}</time>`;
   };
   const html = `<div class="inbox-head"><span>${esc(attnT("收件箱"))}</span><button type="button" class="inbox-read-all"${all.some((r) => !r.read && (r.state === "error" || r.state === "unseen")) ? "" : " disabled"}>${esc(attnT("全部标为已读"))}</button></div>`
     + `<div class="inbox-filters" role="group" aria-label="${esc(attnT("筛选通知"))}">${[["all", "全部"], ["unread", "未读"], ["schedule", "定时任务"]].map(([key, text]) => `<button type="button" data-inbox-filter="${key}" aria-pressed="${inboxFilter === key}">${esc(attnT(text))}</button>`).join("")}</div>`

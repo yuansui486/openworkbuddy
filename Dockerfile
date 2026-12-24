@@ -9,7 +9,8 @@
 #    3. 起来之后第一件事就是注册管理员账号——第一个注册的就是管理员，
 #       空库对外挂着等于谁先访问谁是管理员
 
-FROM node:20-bookworm-slim
+# 与 package.json engines 和 CI 使用同一条 Node 22 发行线。
+FROM node:22-bookworm-slim
 
 # agent 常用的外部程序：python 跑技能脚本、git/curl 取东西、
 # fonts-noto-cjk 是为了生成的 Word/PPT 里中文不变方块。

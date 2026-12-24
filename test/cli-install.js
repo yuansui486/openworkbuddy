@@ -28,13 +28,26 @@ const root = path.resolve(__dirname, "..");
   assert.equal(fs.readFileSync(r.file, "utf8"), "user-owned-command");
   assert.equal((await installCli({ ...options, env: { OPENWORKBUDDY_INSTALL_CLI: "0" } })).reason, "disabled");
   assert.equal((await installCli({ ...options, appDir: HOME })).reason, "missing-entry");
+  assert.equal((await installCli({ ...options, platform: "win32" })).reason, "missing-entry");
+  const runtime = path.join(fakeApp, "native", "cli-runtime", "node.exe");
+  fs.mkdirSync(path.dirname(runtime), { recursive: true });
+  fs.writeFileSync(runtime, "");
   let command;
   r = await installCli({ ...options, platform: "win32", env: { LOCALAPPDATA: path.join(HOME, "Win O'Brien") }, runCommand: async (bin, args) => { command = { bin, args }; } });
   assert.equal(r.ok, true); assert.equal(command.bin, "powershell.exe");
   const ps = Buffer.from(command.args.at(-1), "base64").toString("utf16le");
   assert.ok(ps.includes("O''Brien") && ps.includes("'Path','User'") && ps.includes("SendMessageTimeout"));
   const cmd = fs.readFileSync(r.file, "utf8");
-  assert.ok(cmd.includes("chcp 65001") && cmd.includes("chcp %_owb_cli_cp%") && cmd.includes("ELECTRON_RUN_AS_NODE=1") && cmd.includes("%*") && !/\bcd\b/i.test(cmd));
+  assert.ok(cmd.includes("chcp 65001") && cmd.includes("chcp %_owb_cli_cp%") && cmd.includes("%*") && !/\bcd\b/i.test(cmd));
+  assert.ok(cmd.includes(`"${runtime}"`) && cmd.includes('set "ELECTRON_RUN_AS_NODE="'));
+  assert.ok(cmd.includes("if not exist") && cmd.includes("installation files not found"));
+  assert.ok(cmd.indexOf("chcp 65001") < cmd.indexOf("if not exist"), "UTF-8 code page is active before reading installation paths");
+  const portable = await installCli({
+    ...options, platform: "win32", env: { LOCALAPPDATA: path.join(HOME, "Win O'Brien"), PORTABLE_EXECUTABLE_FILE: "portable.exe" },
+    runCommand: async () => { throw new Error("portable must not edit PATH"); },
+  });
+  assert.equal(portable.reason, "portable");
+  assert.equal(fs.readFileSync(r.file, "utf8"), cmd, "portable startup preserves the installed launcher");
   assert.ok(launcher({ platform: "win32", executable: "C:\\100%\\App.exe", cli: "C:\\a!b\\cli.js" }).includes("100%%"));
   if (process.platform === "darwin") {
     fs.unlinkSync(path.join(home, ".local", "bin", "openworkbuddy"));
@@ -42,6 +55,17 @@ const root = path.resolve(__dirname, "..");
     const version = spawnSync(r.file, ["--version"], { cwd, env: { PATH: "/usr/bin:/bin", HOME: home, OPENWORKBUDDY_HOME: HOME }, encoding: "utf8", timeout: 20000 });
     assert.equal(version.status, 0, version.stderr);
     assert.equal(version.stdout.trim(), "OpenWorkBuddy " + require("../package.json").version);
+    const fresh = path.join(HOME, "fresh-install");
+    const freshConfig = path.join(fresh, "config.json");
+    const freshEnv = { PATH: "/usr/bin:/bin", HOME: home, OPENWORKBUDDY_HOME: fresh };
+    const start = () => spawnSync(r.file, ["--no-mcp"], { cwd, env: freshEnv, encoding: "utf8", timeout: 20000 });
+    const cold = start();
+    assert.ok((cold.stdout + cold.stderr).includes("OpenWorkBuddy CLI") && !cold.stderr.includes("找不到 config.json"), cold.stderr);
+    const seeded = JSON.parse(fs.readFileSync(freshConfig, "utf8"));
+    const custom = { ...seeded, agent: { ...seeded.agent, max_steps: 777 } };
+    fs.writeFileSync(freshConfig, JSON.stringify(custom));
+    start();
+    assert.deepEqual(JSON.parse(fs.readFileSync(freshConfig, "utf8")), custom, "the CLI preserves existing settings");
     console.log("✓ Bundled Electron runs the CLI with no system Node on PATH");
   }
   console.log("✓ CLI registration: arguments, launch directory, data root, profile preservation, repeated registration, conflicts, Windows PATH and opt-out");

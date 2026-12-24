@@ -458,7 +458,7 @@ const TOOL_DEFS = [
   {
     name: "save_skill",
     description:
-      "创建或更新一个技能包（保存到 skills/<名称>/skill.md，立即可用）。content 必须包含 frontmatter（---\\nname: 名称\\ndescription: 一句话描述\\n---）和详细指南正文。用于把成熟的工作方法沉淀为可复用技能。",
+      "仅创建或更新自写的单文件技能，不能用来安装 GitHub 技能包（保存到 skills/<名称>/skill.md，立即可用）。content 必须包含 frontmatter（---\\nname: 名称\\ndescription: 一句话描述\\n---）和详细指南正文。用于把成熟的工作方法沉淀为可复用技能。",
     input_schema: {
       type: "object",
       properties: {
@@ -473,7 +473,7 @@ const TOOL_DEFS = [
     description:
       "把 GitHub 上的技能装进本软件的技能库，装完技能页和输入框里的 / 马上就找得到。用户给了链接说「装这个技能」时用它。" +
       "别自己 git clone 到工作目录，也别照上游 README 往 ~/.claude/skills、~/.codex 之类的目录里放——那是别的软件的位置，本软件不读，用户在界面上找不到。" +
-      "支持整个仓库（里面几个技能一起装）、tree 子目录、单个 .md。装之前会做安全扫描，有告警或会覆盖已有技能时要用户点头。" +
+      "原样传用户的仓库、tree 子目录或 SKILL.md 链接，自动安装目录内的脚本、参考资料和资源；其他 .md 仅装单文件。不要改用 save_skill 或只复制说明书，安装失败就如实报告。装之前会做安全扫描，有告警或会覆盖已有技能时要用户点头。" +
       "技能要装依赖（npm install 之类）的，装完到返回的技能目录里装。",
     input_schema: {
       type: "object",
@@ -4879,7 +4879,7 @@ async function executeToolCore(name, input, opts = {}) {
           const lines = done.map((s) => {
             const where = path.join(skills.SKILLS_DIR, skills.safeName(s.name));
             const skip = (s.skipped || []).length ? `；超过 5MB 没拷的：${s.skipped.map((f) => f.path).join("、")}` : "";
-            return `· ${s.name} → ${where}${s.scan && s.scan.level !== "ok" ? `（扫描有 ${s.scan.findings} 条告警，已获同意）` : ""}${skip}`;
+            return `· ${s.name} → ${where}（${s.files} 个文件）${s.scan && s.scan.level !== "ok" ? `（扫描有 ${s.scan.findings} 条告警，已获同意）` : ""}${skip}`;
           });
           return {
             content: `已装进技能库，技能页和输入框里的 / 现在就找得到：\n${lines.join("\n")}\n` +

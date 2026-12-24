@@ -35,6 +35,9 @@ function eq(got, want, name) { ok(Object.is(got, want), name, Object.is(got, wan
 const say = (argv) => A.parse(argv).problems.map((p) => p.message + " " + p.hint).join(" | ");
 const clean = (argv) => A.parse(argv).problems.length === 0;
 
+A.parse(["--version"]);
+ok(!require.cache[require.resolve(mod("security"))], "读取版本不加载完整权限模块");
+
 // CLI 启动位置就是默认工作区；显式 -C 覆盖这一次，不受旧 config.workspace_dir 影响。
 {
   eq(A.startupWorkspace(null, "/tmp/project-a"), path.resolve("/tmp/project-a"), "CLI 默认工作目录取启动目录");

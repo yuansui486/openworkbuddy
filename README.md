@@ -1,15 +1,23 @@
-<p align="center"><img src="build/icon.png" width="64" alt="OpenWorkBuddy"></p>
-<h1 align="center">OpenWorkBuddy</h1>
-<p align="center"><b>本机优先、源码可查看的 AI 办公工作台，把你的资料和要求变成可打开、可修改的文件。</b><br>
-给经常做周报、PPT、表格和文档的人，也给需要自托管的团队。<br>
-使用你选择的模型，查看执行过程，在成果区核对交付文件。</p>
-<p align="center"><a href="#quick-start"><b>▶ 做一份项目汇报 PPT</b></a> · <a href="https://github.com/CatCatUncle/openworkbuddy/releases/latest">下载安装包</a> · <a href="https://openworkbuddy.work/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=first_result">项目网站</a> · <a href="#文档">文档</a> · <a href="README.en.md">English</a></p>
-<p align="center"><a href="https://github.com/CatCatUncle/openworkbuddy/releases/latest"><img src="https://img.shields.io/github/v/release/CatCatUncle/openworkbuddy?style=flat-square" alt="正式发布版本"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20NC-5b5ff7?style=flat-square" alt="PolyForm Noncommercial 许可证"></a> <a href="https://github.com/CatCatUncle/openworkbuddy/stargazers"><img src="https://img.shields.io/github/stars/CatCatUncle/openworkbuddy?style=flat-square&label=Star&color=5b5ff7" alt="收藏项目"></a></p>
+<p align="center"><img src="build/icon.png" width="64" alt="Aijentra Work"></p>
+<h1 align="center">艾景特工作 · Aijentra Work｜AI 办公软件</h1>
+<p align="center"><b>艾景特工作</b>也叫<b>艾景特办公</b>，英文名 Aijentra Work，原名 <b>OpenWorkBuddy</b>。现有安装包和 <code>openworkbuddy</code> 命令沿用旧名。Aijentra Work 与腾讯 WorkBuddy 无隶属关系。</p>
+<p align="center"><b>个人可下载 Mac 或 Windows 桌面版，不必先搭服务器。企业可自行部署，单独采购软件商业授权。</b><br>
+读项目资料、整理表格、写周报，交付能继续编辑的 PPT、Word 和 Excel。<br>
+可接本机模型、云 API 或已有的 Codex、Claude Code。使用远程服务时，任务所需内容会发给相应服务商。</p>
+<p align="center"><a href="#quick-start"><b>▶ 做一份项目汇报 PPT</b></a> · <a href="https://github.com/CatCatUncle/AijentraWork/releases/latest">下载安装包</a> · <a href="https://github.com/CatCatUncle/AijentraWork/releases/tag/v0.23.1">v0.23.1 更新说明</a> · <a href="https://aijentra.com/ai-office/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=license#buy-license"><b>购买商业授权</b></a> · <a href="https://openworkbuddy.work/">产品指南</a> · <a href="#文档">文档</a> · <a href="README.en.md">English</a></p>
+<p align="center"><a href="https://github.com/CatCatUncle/AijentraWork/releases/latest"><img src="https://img.shields.io/github/v/release/CatCatUncle/AijentraWork?style=flat-square" alt="正式发布版本"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20NC-5b5ff7?style=flat-square" alt="PolyForm Noncommercial 许可证"></a> <a href="https://github.com/CatCatUncle/AijentraWork/stargazers"><img src="https://img.shields.io/github/stars/CatCatUncle/AijentraWork?style=flat-square&label=Star&color=5b5ff7" alt="收藏项目"></a></p>
 <p align="center"><a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" width="378" height="28"></a></p>
-<p align="center"><sub>个人非商用、学校和公益机构免费；公司及个人商用须获 <a href="COMMERCIAL-LICENSE.md">商业授权</a>。购买授权：<a href="mailto:contact@aijentra.com">contact@aijentra.com</a> · 微信：<b>agi_smith</b>。模型与媒体服务的费用由所选服务商决定。</sub></p>
-<p align="center"><img src="docs/images/demo.gif" width="720" alt="OpenWorkBuddy 操作演示：输入任务、查看执行过程、打开成果文件"><br><sub>界面流程演示；首次成功耗时按下面的任务实测。</sub></p>
+<p align="center"><sub>源码可查看 · 个人非商业使用免费 · 企业仅限评估且未用于实际业务时最长免费 30 天。<a href="COMMERCIAL-LICENSE.md">商业授权条款</a> · <a href="https://openworkbuddy.work/enterprise-evaluation/?from=github">在线整理需求</a> · <a href="https://openworkbuddy.work/assets/license-approval.docx">立项申请（Word）</a> · <a href="https://openworkbuddy.work/assets/license-procurement.xlsx">采购询价（Excel）</a></sub></p>
+<p align="center"><sub><a href="https://aijentra.com/ai-office/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=first_result">产品介绍</a> · 授权咨询：<a href="mailto:contact@aijentra.com">contact@aijentra.com</a> · 微信：<code>agi_smith</code></sub></p>
+<p align="center"><img src="docs/images/demo.gif" width="720" alt="Aijentra Work 操作演示：输入任务、查看执行过程、打开成果文件"><br><sub>界面流程演示；首次成功耗时按下面的任务实测。</sub></p>
 
 ---
+
+## 艾景特工作怎么样？先试一次局部修改
+
+如果你经常把材料改成汇报文件，可以用下面的任务做判断。先打开生成的 PPT，确认文字能改，再只改第 4 页，对照前 3 页有没有被误改。如果只想打开网页就用、不打算配置模型或执行引擎，桌面版多了一步准备工作。个人非商业使用免软件许可费，云模型费用另计。
+
+[软件名称与下载核对](https://openworkbuddy.work/about/#directory) · [个人安装与企业采购问答](https://aijentra.com/ai-office/about/) · [艾景特科技的软件授权询价入口](https://aijentra.com/ai-office/#buy-license)
 
 <a id="quick-start"></a>
 <a id="三分钟跑起来"></a>
@@ -17,7 +25,7 @@
 
 **前置条件**：一台能运行应用的电脑，以及一个可用的模型服务、已安装的本地模型或已登录的本机 CLI。用 API 时需要自己的 Key。本例用文字和简洁图形生成 PPT，不需要生图、视频、消息渠道或额外连接器；准备 PowerPoint、WPS 或 LibreOffice，方便下载后打开检查。
 
-1. **安装并启动。** macOS / Windows 在 [Releases](https://github.com/CatCatUncle/openworkbuddy/releases/latest) 选择适合芯片的安装包：Windows 安装版 `*-win-setup.exe`，免安装版 `*-win-x64-portable.exe` / `*-win-arm64-portable.exe`；macOS 用 `.dmg`。Linux 用下方源码方式或 [Docker 部署](docs/部署.md)。
+1. **安装并启动。** 在 [Releases](https://github.com/CatCatUncle/AijentraWork/releases/latest) 下载：Windows 选 `*-win-setup.exe`；Mac 打开「关于本机」，Apple 芯片选 `*-mac-arm64.dmg`，Intel 选 `*-mac-x64.dmg`。Linux 用下方源码方式或 [Docker 部署](docs/部署.md)。
 2. **连接模型。** 首次启动注册账号；在「设置 → 模型」选择服务商、填写准确型号和 API 地址、添加 Key，再测试连接。已有本机 CLI 的用户也可在「设置 → 智能体」选择它。
 3. **复制任务，打开结果。** 选择 Craft 执行模式，粘贴下面的任务。完成后在「成果文件」预览或下载 `project-update.pptx`，用演示软件打开核对四页内容，再试一句“把第 4 页的下周计划改成两列表格，保留其他页”。
 
@@ -38,11 +46,21 @@
 **计时方式**：从开始安装计到首次打开且核对通过，分别记录下载、启动、模型配置和任务等待。“三分钟”是优化目标，实际时间取决于网络、模型准备情况和任务执行，当前没有发布实测成功率。
 
 <details>
-<summary><b>从源码运行：Node.js 22+、npm 与 Git</b></summary>
+<summary><b>从旧版升级，或使用 Windows 免安装版</b></summary>
+
+- **升级前**：等任务完成，退出应用，备份数据目录（默认 `~/OpenWorkBuddy`，Windows 为 `%USERPROFILE%\OpenWorkBuddy`；设置过 `OPENWORKBUDDY_HOME` 时以该目录为准）。
+- **已安装桌面版**：用对应平台的新安装包覆盖安装。安装包仍叫 `OpenWorkBuddy`，不用改数据目录名。
+- **Windows 免安装版**：按系统类型选择 `*-win-x64-portable.exe` 或 `*-win-arm64-portable.exe`，替换原程序。每次打开都需解压，请勿连续双击。
+- **核对下载**：安装包的校验值见同一版本的 `SHA256SUMS.txt`。`.blockmap` 和 `.yml` 不是安装包。
+
+</details>
+
+<details>
+<summary><b>从源码运行：Node.js 22.13+（22.x）或 24+，以及 npm 和 Git</b></summary>
 
 ```bash
-git clone https://github.com/CatCatUncle/openworkbuddy.git
-cd openworkbuddy
+git clone https://github.com/CatCatUncle/AijentraWork.git
+cd AijentraWork
 npm ci
 npm start
 ```
@@ -51,18 +69,25 @@ npm start
 
 </details>
 
+**想试 Word？** [下载三份模拟采购单，核对许可期、维护期和页脚](docs/word-terms.md)。两个数字都读到了，也可能把期限配错。附项目组实测结果和可独立运行的检查脚本。
+
+**想试 Excel？** [用 120 笔明细做一次对账验收](docs/excel-reconciliation.md)：把一个单元格从 300 改成 330，检查系统能否区分表里写的合计和重新算出的合计。附样表、复现代码和工具实测结果。
+
 ### 卡住时先看这里
 
 | 卡在哪 | 下一步 |
 |---|---|
 | 系统阻止首次打开 | 按 [安装与启动](docs/安装与启动.md) 对应系统的说明处理 |
-| `npm ci` 在 Electron 下载处失败 | 核对网络与 Node 版本，查看 [源码启动排错](docs/安装与启动.md#启动时容易卡住的几件事) |
+| 依赖安装或首次启动桌面版时下载失败 | 核对网络与 Node 版本，查看 [源码启动排错](docs/安装与启动.md#启动时容易卡住的几件事) |
+| GitHub 技能只装了说明书，或提示 `fetch failed` | 先备份本地改动，用技能目录或 `SKILL.md` 链接重新安装，核对安装文件数。下载失败时按报错里的域名检查系统代理和 VPN 分流。[安装与排查](docs/扩展.md#从-github-安装技能包) |
 | 服务启动报端口占用 | macOS / Linux 用 `PORT=3801 npm start`；Windows cmd 用 `set PORT=3801 && npm start`，打开新端口 |
 | 测试连接失败，或任务报上游错误 | 核对服务商的 API 地址、型号、Key 和额度，见 [模型配置](docs/配置模型.md) |
 | 任务在等批准或答复 | 查看输入框上方的审批卡或收件箱，处理后继续 |
 | 回复说完成但找不到文件 | 确认当前项目，在成果区和工作目录核对文件；让助理检查 `project-update.pptx`，不要直接把这次计作成功 |
 
-跑通后再试 [核心场景](#你说一句它交给你)，或阅读 [用户指南](https://catcatuncle.github.io/openworkbuddy/zh/guides/user.html)。觉得有用可以 Star 收藏；要收到新版本通知，设置 **Watch → Custom → Releases**。
+**下次怎么找回这份 PPT？** 点击侧栏的「搜索任务历史」，选「有文件」，输入 `project-update.pptx`。用 ↑ / ↓ 选择会话，回车打开，Esc 关闭搜索。常用任务可以置顶，下次用「已置顶」筛选。
+
+跑通后再试 [核心场景](#你说一句它交给你)，或阅读 [用户指南](https://catcatuncle.github.io/AijentraWork/zh/guides/user.html)。觉得有用可以 Star 收藏；要收到新版本通知，设置 **Watch → Custom → Releases**。
 
 字号、主题和显示密度可在「头像菜单 → 外观」调整。
 
@@ -97,7 +122,7 @@ HTML 内嵌预览使用隔离的临时存储（`localStorage`、`sessionStorage`
 | 做个 30 秒产品宣传片，竖版横版各一份 | 填表挑时长、画幅、声音 → 配音、动效、合成 → `.mp4` |
 
 <p align="center">
- <img src="docs/images/how-it-works.svg" width="1120" alt="一句话进去，OpenWorkBuddy 自己规划、动手、验收，出来的是 PPTX / DOCX / XLSX / HTML 文件">
+ <img src="docs/images/how-it-works.svg" width="1120" alt="一句话进去，Aijentra Work 自己规划、动手、验收，出来的是 PPTX / DOCX / XLSX / HTML 文件">
 </p>
 
 > [!NOTE]
@@ -144,13 +169,13 @@ DeepSeek / 通义 / 智谱 / Kimi / OpenRouter / Ollama 界面点一下就切；
 <summary><b>📣 想推荐给别人？这段直接复制</b></summary>
 
 ```text
-OpenWorkBuddy：源码可查看的 AI 办公工作台，跑在自己的电脑上（PolyForm Noncommercial 1.0.0）。
+Aijentra Work：源码可查看的 AI 办公工作台，跑在自己的电脑上（PolyForm Noncommercial 1.0.0）。
 说一句话，它自己规划、动手、验收，交给你能打开的 PPT / Word / Excel / 网页，不是一段聊天记录。
 · 模型随便换：DeepSeek、通义、Kimi、智谱、Ollama，本机的 Claude Code / Codex 也能直接当发动机
 · 数据全在本机，默认只听 127.0.0.1；也能放服务器给团队用，每个人绑自己的微信、飞书
 · 加个能力 = 丢一个 Markdown 文件
 适合：天天做 PPT、周报、调研报告的人；想私有化部署 AI 助理的团队；想读懂 Agent 怎么搭的开发者。
-个人非商用免费：https://github.com/CatCatUncle/openworkbuddy
+个人非商用免费：https://github.com/CatCatUncle/AijentraWork
 ```
 
 </details>
@@ -192,7 +217,7 @@ OpenWorkBuddy：源码可查看的 AI 办公工作台，跑在自己的电脑上
 **「每天早上七点，把今天的天气和该注意的事发到我飞书」**
 
 <p align="center">
- <img src="docs/images/case-schedule-feishu.jpg" width="820" alt="OpenWorkBuddy 的定时任务每天早上推到飞书的早报：今天的天气、紫外线、明天的雨，外加两句今天该干什么">
+ <img src="docs/images/case-schedule-feishu.jpg" width="820" alt="Aijentra Work 的定时任务每天早上推到飞书的早报：今天的天气、紫外线、明天的雨，外加两句今天该干什么">
 </p>
 
 应用运行时，定时任务可自动执行；每趟过程和通知送达状态都在「自动化 → 运行记录」。飞书主动通知需在助理设置保存机器人凭证和接收 ID；详见 [IM 与定时任务](docs/IM与定时任务.md)。
@@ -208,7 +233,7 @@ OpenWorkBuddy：源码可查看的 AI 办公工作台，跑在自己的电脑上
 火山视频的人像审核错误会保留在卡片上；支持已审核素材 ID 的参考生成，首尾帧传输保留原图。[人像素材与模式说明](docs/无限画布使用.md#火山视频提示输入图片可能包含真人)。
 
 <p align="center">
- <img src="docs/images/canvas-start.png" width="960" alt="OpenWorkBuddy 创作画布示例：直接创作图片、制作视频或导入素材，Agent 按需展开">
+ <img src="docs/images/canvas-start.png" width="960" alt="Aijentra Work 创作画布示例：直接创作图片、制作视频或导入素材，Agent 按需展开">
 </p>
 
 <details>
@@ -229,7 +254,7 @@ OpenWorkBuddy：源码可查看的 AI 办公工作台，跑在自己的电脑上
 ## 放服务器给团队用：多人、私有化部署
 
 ```bash
-git clone https://github.com/CatCatUncle/openworkbuddy.git && cd openworkbuddy
+git clone https://github.com/CatCatUncle/AijentraWork.git && cd AijentraWork
 bash deploy.sh --domain buddy.example.com # Docker + 自动 HTTPS
 ```
 
@@ -249,6 +274,8 @@ bash deploy.sh --domain buddy.example.com # Docker + 自动 HTTPS
 
 `openworkbuddy` 跟桌面版**共用同一份**配置、技能、记忆、连接器和会话——终端里起的活儿，手机和网页上看得见、插得上话；桌面上做到一半，终端里 `openworkbuddy resume` 接着往下走。
 
+Windows 请用 `*-win-setup.exe`。首次打开桌面应用后，新开 PowerShell 或命令提示符，运行 `openworkbuddy` 即可进入交互。安装包自带 CLI 运行时。
+
 在有源码的目录里运行，会用精简的写代码档就地改代码。默认简洁显示，只保留当前进度、最终回答和本轮实际成果。`/details` 看工具过程，`/usage` 看用量，`/verbose on` 展开详情。生成网页后说“给我打开啊”，会直接交给本机程序打开；也可用 `/open 1` 或 `/open 子目录/index.html`。
 
 ```bash
@@ -263,6 +290,8 @@ openworkbuddy paths config # 只输出配置文件路径
 openworkbuddy models # 离线查看模型和渠道
 openworkbuddy models test "中转站 Qwen" # 向指定渠道发一次固定 ping
 openworkbuddy sessions --search "销售数据" # 在本机搜索桌面和终端会话
+openworkbuddy sessions 5 --pinned --with-files # 最近 5 条既置顶又产出过文件的会话
+openworkbuddy sessions 1 --search "project-update.pptx" --with-files --ids # 只输出最近一条匹配的会话 ID
 openworkbuddy run -m "中转站 Qwen" "生成周报" # 本次按模型名称指定渠道
 
 openworkbuddy engines use claude-code # 换执行引擎：跑在你已经付过钱的订阅上，不烧 API 额度
@@ -275,7 +304,7 @@ openworkbuddy engines use claude-code # 换执行引擎：跑在你已经付过�
 ## 它是怎么搭的
 
 <p align="center">
- <img src="docs/images/architecture.svg" width="1120" alt="OpenWorkBuddy 技术架构：桌面端、CLI 和 IM 通过各自宿主进入 Agent Runtime，由 Runtime 协调模型、安全审批、工具、项目上下文、成果交付与执行追踪">
+ <img src="docs/images/architecture.svg" width="1120" alt="Aijentra Work 技术架构：桌面端、CLI 和 IM 通过各自宿主进入 Agent Runtime，由 Runtime 协调模型、安全审批、工具、项目上下文、成果交付与执行追踪">
 </p>
 
 入口分别在 `server.js`、`cli.js`、`src/im/`；Agent 在 `src/agent/agent.js`，工具在 `src/agent/tools.js` 与 `src/tools/`。会话、配置和用量记在本机 `data/`，任务文件写入项目工作区。代码分层 → [代码架构](docs/代码架构.md)；任务流程 → [实现细节](docs/实现细节.md)
@@ -284,6 +313,10 @@ openworkbuddy engines use claude-code # 换执行引擎：跑在你已经付过�
 
 ## 最新动态
 
+- **12-21** v0.23.1：GitHub 的 `SKILL.md` 链接会连同脚本和模板一起安装。桌面版支持系统代理，Git 失败时改用 ZIP。请备份后重装缺文件的技能。
+- **12-13** v0.23.0：历史任务可按置顶、产出文件筛选，用方向键和回车打开。命令行可只列会话 ID，长回复和后台会话减少重复渲染。
+- **12-06** v0.22.0：对话可分支和删除回复，支持同账号多绑飞书、微信、企业微信，改进中文历史搜索。
+- **12-04** v0.21.8：任务步数可设为不限，Goal 到分段上限能验收并续跑，Windows 安装版 CLI 使用内置控制台运行时。
 - **12-02** v0.21.2：点击排队消息右侧的上箭头，即可连同附件和补充要求插入当前任务。
 - **12-01** v0.21.1：首轮响应更快，运行可插话、排队可补充，技能按需加载，CLI 支持会话列表和 JSON 输出。
 - **11-30** v0.20.2：模型限流按上游提示退避，长任务减少摘要等待，回复首段更快显示。
@@ -331,12 +364,12 @@ openworkbuddy engines use claude-code # 换执行引擎：跑在你已经付过�
 用崩了、有想法、想一起改，进飞书群直接说：
 
 <p align="center">
- <img src="docs/images/feishu-group.png" width="360" alt="OpenWorkBuddy 飞书交流群">
+ <img src="docs/images/feishu-group.png" width="360" alt="Aijentra Work 飞书交流群">
 </p>
 
 ## 一起把它做下去
 
-- **用崩了、卡住了，开个 [issue](https://github.com/CatCatUncle/openworkbuddy/issues/new)**，哪怕只贴一句报错——你以为「只有我遇到」的坑，多半所有人都在踩。贴之前扫一眼，别把 API Key 带上。
+- **用崩了、卡住了，开个 [issue](https://github.com/CatCatUncle/AijentraWork/issues/new)**，哪怕只贴一句报错——你以为「只有我遇到」的坑，多半所有人都在踩。贴之前扫一眼，别把 API Key 带上。
 - **10 分钟** 写个技能：一个 Markdown 存成 `skills/<名字>/skill.md`，存盘即生效，[模板在这](CONTRIBUTING.md#提交一个技能3-分钟)
 - **一晚上** 挑个 issue 改：`npm install && npm start` 就跑起来，`npm test` 不用 API Key 也能全绿
 
@@ -344,10 +377,19 @@ openworkbuddy engines use claude-code # 换执行引擎：跑在你已经付过�
 
 ## 商用授权 · 企业服务
 
-> [!IMPORTANT]
-> **个人非商用、学校公益免费；公司使用（哪怕只在内部用）和个人商用，必须买商业授权。**
-> 公司可以免费试用 30 天（前提是还没用在实际业务上），长期用必须买。
-> **购买商业授权：发邮件至 [contact@aijentra.com](mailto:contact@aijentra.com)，或添加微信 `agi_smith`。** 请说明公司、使用场景和预计人数，微信备注「OpenWorkBuddy 商业授权」。细则见 [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)。
+授权咨询：[contact@aijentra.com](mailto:contact@aijentra.com) · 微信：`agi_smith`
+
+> **公司自用、为客户部署，还是集成到 SaaS？** 商业许可按使用方式约定。个人非商用、学校与公益机构等许可用途免费。企业未投入实际业务时可免费评估最长 30 天；一旦正式使用，即使只在内网，也需商业授权。
+>
+> [企业自用询价](https://aijentra.com/ai-office/?utm_source=github&utm_medium=readme&utm_campaign=license#quote-internal) · [客户交付与二开](https://aijentra.com/ai-office/?utm_source=github&utm_medium=readme&utm_campaign=license#quote-delivery) · [SaaS 与分发](https://aijentra.com/ai-office/?utm_source=github&utm_medium=readme&utm_campaign=license#quote-saas) · [私有化部署文档](docs/部署.md) · [授权条款](COMMERCIAL-LICENSE.md)
+
+**软件公司要二次开发后交给客户？** 先区分交付办公文件、交付安装包或源码、提供在线服务。用[客户私有化交付与商业授权询价单](docs/commercial-delivery.md)列出每家客户拿到什么、谁负责维护、增加客户如何计费。
+
+**企业选型时，先用同一份脱敏资料验收。** 如果你想搭建类似 WorkBuddy、豆包办公的工作台，可用一份会议纪要生成 PPT 和 Excel，核对责任人、日期和可编辑性，再试一次局部修改。若需求主要是搭建固定工作流或查询制度，优先评估流程编排或知识库工具。自托管时还要核对模型和远程连接器的数据流向。
+
+- [内部部署](https://openworkbuddy.work/enterprise-evaluation/?from=github&purpose=internal)：人数、部署环境、模型来源和预计上线时间。
+- [客户交付与二次开发](https://openworkbuddy.work/enterprise-evaluation/?from=github&purpose=delivery)：客户数量、是否交付安装包或源码、后续维护责任。
+- [SaaS 与再分发](https://openworkbuddy.work/enterprise-evaluation/?from=github&purpose=saas)：租户规模、托管方式与品牌使用范围。商标使用需另行确认。
 
 | 你的情况 | 要不要买授权 |
 |---|---|
@@ -371,7 +413,7 @@ openworkbuddy engines use claude-code # 换执行引擎：跑在你已经付过�
 
 作者是前大厂 Agent 工程师，服务过跨境电商、制造业、AI 初创、私募金融机构、消费品巨头、国央企等客户。常驻深圳，欢迎来交流和考察。
 
-📮 商业授权与合作：邮箱 **[contact@aijentra.com](mailto:contact@aijentra.com)** · 微信 **`agi_smith`**
+[向艾景特科技询价并购买软件商业授权](https://aijentra.com/ai-office/?utm_source=github&utm_medium=readme&utm_campaign=license#buy-license)
 
 ## 从别家换过来：Claude Cowork、Codex、豆包办公的源码可查看替代方案
 
@@ -379,19 +421,19 @@ openworkbuddy engines use claude-code # 换执行引擎：跑在你已经付过�
 
 | 你在用 / 在找 | 对比页 |
 |---|---|
-| Claude Cowork | [Claude Cowork 源码可查看替代方案：本机运行、模型可选](https://openworkbuddy.work/alternatives/claude-cowork/) |
-| Codex | [Codex 办公替代方案：交付的是文件，还能连接 Codex CLI](https://openworkbuddy.work/alternatives/codex/) |
-| 豆包办公 | [豆包办公替代方案：也能用豆包模型](https://openworkbuddy.work/alternatives/doubao/) |
-| 千问办公 | [千问办公替代方案：通义模型照样用](https://openworkbuddy.work/alternatives/qwen/) |
-| DeepSeek | [DeepSeek agent 外壳：填上 Key 就能干活](https://catcatuncle.github.io/openworkbuddy/zh/alternatives/deepseek-agent/) |
+| Claude Cowork | [Claude Cowork 源码可查看替代方案：本机运行、模型可选](https://catcatuncle.github.io/AijentraWork/zh/alternatives/claude-cowork/) |
+| Codex | [Codex 办公替代方案：交付的是文件，还能连接 Codex CLI](https://catcatuncle.github.io/AijentraWork/zh/alternatives/codex/) |
+| 豆包办公 | [豆包办公替代方案：也能用豆包模型](https://catcatuncle.github.io/AijentraWork/zh/alternatives/doubao/) |
+| 千问办公 | [千问办公替代方案：通义模型照样用](https://catcatuncle.github.io/AijentraWork/zh/alternatives/qwen/) |
+| DeepSeek | [DeepSeek agent 外壳：填上 Key 就能干活](https://catcatuncle.github.io/AijentraWork/zh/alternatives/deepseek-agent/) |
 
-OpenWorkBuddy 是独立的源码可查看项目，按 PolyForm Noncommercial 1.0.0 授权，与上面这些公司没有关联。公司实际业务、个人商用和客户交付需购买商业授权。
+Aijentra Work 是独立的源码可查看项目，按 PolyForm Noncommercial 1.0.0 授权，与上面这些公司没有关联。公司实际业务、个人商用和客户交付需购买商业授权。
 
 ## 文档
 
 首次成功的试用流程、计时口径与缺失指标 → [采用与反馈](docs/采用与反馈.md)。
 
-在线文档：**[用户指南](https://catcatuncle.github.io/openworkbuddy/zh/guides/user.html)** · **[开发者指南](https://catcatuncle.github.io/openworkbuddy/zh/guides/developer.html)** · [中英文项目网站](https://catcatuncle.github.io/openworkbuddy/zh/)
+在线文档：[快速开始](#quick-start) · [桌面端用户指南](https://catcatuncle.github.io/AijentraWork/zh/guides/user.html) · [源码开发指南](https://catcatuncle.github.io/AijentraWork/zh/guides/developer.html) · [中英文项目网站](https://aijentra.com/ai-office/)
 
 | 文档 | 一句话 | 文档 | 一句话 |
 |---|---|---|---|
@@ -408,17 +450,17 @@ OpenWorkBuddy 是独立的源码可查看项目，按 PolyForm Noncommercial 1.0
 
 ## 同一个作者的其他项目
 
-- **[toolward](https://github.com/CatCatUncle/toolward)** —— 给 agent 用的技能 / MCP 连接器静态安检：37 条规则分六族，零运行时依赖。`npm i -g toolward` 装上，OpenWorkBuddy 自动把它当第二把尺子用，不装也完全不影响。同样是 PolyForm Noncommercial。
+- **[toolward](https://github.com/CatCatUncle/toolward)** —— 给 agent 用的技能 / MCP 连接器静态安检：37 条规则分六族，零运行时依赖。`npm i -g toolward` 装上，Aijentra Work 自动把它当第二把尺子用，不装也完全不影响。同样是 PolyForm Noncommercial。
 
 ## 协议
 
-**个人非商用、学校公益免费；公司使用（哪怕只在内部）和个人商用要买商业授权**，公司可先免费试用 30 天。购买商业授权请发邮件至 **[contact@aijentra.com](mailto:contact@aijentra.com)**，或添加微信 **`agi_smith`**（备注「OpenWorkBuddy 商业授权」）。
+个人非商用免费，商用须获得商业授权。具体许可、试用与商业使用范围见 [商业授权说明](COMMERCIAL-LICENSE.md)。
 
 协议 [PolyForm Noncommercial 1.0.0](LICENSE)，细则和没授权商用的后果见 [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)。部署配置、脚本、技能模板另按 MIT（[清单](COMMERCIAL-LICENSE.md#按-mit-授权的部分)）；名称和图标不在授权范围内。
 
 复制或分发本软件的任何部分，都要带上协议全文（或网址）和 [LICENSE](LICENSE) 开头所有以 `Required Notice:` 开头的行。
 
-官方发布只有 GitHub 上的 CatCatUncle/openworkbuddy 及其 Releases。非官方渠道的安装包不由作者提供更新和支持，使用者的授权以 PolyForm Noncommercial 1.0.0 的条件和商业授权为准。
+官方发布只有 GitHub 上的 CatCatUncle/AijentraWork 及其 Releases。非官方渠道的安装包不由作者提供更新和支持，使用者的授权以 PolyForm Noncommercial 1.0.0 的条件和商业授权为准。
 
 **KylinWork 等项目未经作者许可拿本项目代码二次开发，还擅自改了开源协议，作者已要求其全网下架。**
 
@@ -426,18 +468,18 @@ Copyright (c) 2026 开发者猫叔 (DeveloperCatUncle)
 
 ## 免责声明
 
-独立的源码可查看项目，按 PolyForm Noncommercial 1.0.0 授权，与腾讯及其 WorkBuddy 产品无任何关联，不含其代码或素材；对接的 IM 均走公开接口。借鉴来源见 [NOTICE.md](NOTICE.md)。有问题请开 [Issue](https://github.com/CatCatUncle/openworkbuddy/issues)。
+独立的源码可查看项目，按 PolyForm Noncommercial 1.0.0 授权，与腾讯及其 WorkBuddy 产品无任何关联，不含其代码或素材；对接的 IM 均走公开接口。借鉴来源见 [NOTICE.md](NOTICE.md)。有问题请开 [Issue](https://github.com/CatCatUncle/AijentraWork/issues)。
 
 ## 支持这个项目
 
 <p align="center">
- <a href="https://github.com/CatCatUncle/openworkbuddy">
+ <a href="https://github.com/CatCatUncle/AijentraWork">
  <img src="docs/images/star-guide.svg" width="640" alt="仓库右上角那颗 Star，点一下">
  </a>
 </p>
 
 <p align="center">
- <a href="https://github.com/CatCatUncle/openworkbuddy"><img src="https://img.shields.io/github/stars/CatCatUncle/openworkbuddy?style=for-the-badge&logo=github&label=Star%20this%20repo&color=5b5ff7" alt="Star this repo"></a>
+ <a href="https://github.com/CatCatUncle/AijentraWork"><img src="https://img.shields.io/github/stars/CatCatUncle/AijentraWork?style=for-the-badge&logo=github&label=Star%20this%20repo&color=5b5ff7" alt="Star this repo"></a>
 </p>
 
 <p align="center">
@@ -449,18 +491,18 @@ Copyright (c) 2026 开发者猫叔 (DeveloperCatUncle)
 感谢每一个动手改过这个项目的人。想加入他们：[参与贡献](CONTRIBUTING.md)。
 
 <p align="center">
-<a href="https://github.com/CatCatUncle/openworkbuddy/graphs/contributors">
- <img src="https://contrib.rocks/image?repo=CatCatUncle/openworkbuddy" alt="OpenWorkBuddy contributors">
+<a href="https://github.com/CatCatUncle/AijentraWork/graphs/contributors">
+ <img src="https://contrib.rocks/image?repo=CatCatUncle/AijentraWork" alt="Aijentra Work contributors">
 </a>
 </p>
 
 ## Star 历史
 
 <p align="center">
-<a href="https://star-history.com/#CatCatUncle/openworkbuddy&Date">
+<a href="https://star-history.com/#CatCatUncle/AijentraWork&Date">
  <picture>
- <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=CatCatUncle/openworkbuddy&type=Date&theme=dark">
- <img src="https://api.star-history.com/svg?repos=CatCatUncle/openworkbuddy&type=Date" alt="Star History Chart" width="600">
+ <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=CatCatUncle/AijentraWork&type=Date&theme=dark">
+ <img src="https://api.star-history.com/svg?repos=CatCatUncle/AijentraWork&type=Date" alt="Star History Chart" width="600">
  </picture>
 </a>
 </p>

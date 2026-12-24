@@ -1,13 +1,15 @@
-<p align="center"><img src="build/icon.png" width="64" alt="OpenWorkBuddy"></p>
-<h1 align="center">OpenWorkBuddy</h1>
-<p align="center"><b>A local-first, source-available AI office workbench that turns your material into files you can open and edit.</b><br>
-For people who prepare reports, decks, spreadsheets and documents, and teams that need self-hosting.<br>
-Choose your model, inspect execution, and review the delivered files.</p>
-<p align="center"><a href="#quick-start"><b>▶ Make a project update deck</b></a> · <a href="https://github.com/CatCatUncle/openworkbuddy/releases/latest">Download</a> · <a href="https://openworkbuddy.work/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=first_result">Project website</a> · <a href="#docs">Docs</a> · <a href="README.md">中文</a></p>
-<p align="center"><a href="https://github.com/CatCatUncle/openworkbuddy/releases/latest"><img src="https://img.shields.io/github/v/release/CatCatUncle/openworkbuddy?style=flat-square" alt="Published release"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20NC-5b5ff7?style=flat-square" alt="PolyForm Noncommercial license"></a> <a href="https://github.com/CatCatUncle/openworkbuddy/stargazers"><img src="https://img.shields.io/github/stars/CatCatUncle/openworkbuddy?style=flat-square&label=Star&color=5b5ff7" alt="Bookmark the project"></a></p>
+<p align="center"><img src="build/icon.png" width="64" alt="Aijentra Work"></p>
+<h1 align="center">Aijentra Work</h1>
+<p align="center">Aijentra Work (艾景特工作, also known as 艾景特办公) was formerly <b>OpenWorkBuddy</b>. Existing installers and the <code>openworkbuddy</code> command keep the previous name. Aijentra Work is an independent project and is not affiliated with Tencent WorkBuddy.</p>
+<p align="center"><b>A local-first desktop AI agent for Mac and Windows, with self-hosting for teams.</b><br>
+Turn project notes and spreadsheets into editable presentations, documents and reports.<br>
+Use a local model, a cloud API or an existing Codex or Claude Code installation. Remote services receive the task data they need.</p>
+<p align="center"><a href="#quick-start"><b>▶ Make a project update deck</b></a> · <a href="https://github.com/CatCatUncle/AijentraWork/releases/latest">Download</a> · <a href="https://github.com/CatCatUncle/AijentraWork/releases/tag/v0.23.1">v0.23.1 release notes</a> · <a href="https://aijentra.com/en/ai-office/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=license#licensing"><b>Get a license quote</b></a> · <a href="https://openworkbuddy.work/en/">Product guide</a> · <a href="#docs">Docs</a> · <a href="README.md">中文</a></p>
+<p align="center"><a href="https://github.com/CatCatUncle/AijentraWork/releases/latest"><img src="https://img.shields.io/github/v/release/CatCatUncle/AijentraWork?style=flat-square" alt="Published release"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20NC-5b5ff7?style=flat-square" alt="PolyForm Noncommercial license"></a> <a href="https://github.com/CatCatUncle/AijentraWork/stargazers"><img src="https://img.shields.io/github/stars/CatCatUncle/AijentraWork?style=flat-square&label=Star&color=5b5ff7" alt="Bookmark the project"></a></p>
 <p align="center"><a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" width="378" height="28"></a></p>
-<p align="center"><sub>Free for personal non-commercial use, schools and non-profits. Company and personal commercial use require a <a href="COMMERCIAL-LICENSE.md">commercial license</a>. To purchase: <a href="mailto:contact@aijentra.com">contact@aijentra.com</a> · WeChat: <b>agi_smith</b>. Model and media services have their own costs.</sub></p>
-<p align="center"><img src="docs/images/demo.gif" width="720" alt="OpenWorkBuddy workflow: submit a task, inspect execution and open delivered files"><br><sub>Workflow demonstration. Measure first success with the task below.</sub></p>
+<p align="center"><sub>Source available · Free for personal noncommercial use · Companies may evaluate for up to 30 days before business use. <a href="COMMERCIAL-LICENSE.md">License terms</a> · <a href="https://openworkbuddy.work/en/about/#directory">Product names and downloads</a> · <a href="https://aijentra.com/ai-office/#buy-license">Request a software license quote (Chinese)</a> · <a href="https://openworkbuddy.work/assets/license-procurement.xlsx">Procurement worksheet (XLSX, Chinese)</a></sub></p>
+<p align="center"><sub><a href="https://aijentra.com/ai-office/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=first_result">Product overview (Chinese)</a> · Licensing: <a href="mailto:contact@aijentra.com">contact@aijentra.com</a> · WeChat: <code>agi_smith</code></sub></p>
+<p align="center"><img src="docs/images/demo.gif" width="720" alt="Aijentra Work workflow: submit a task, inspect execution and open delivered files"><br><sub>Workflow demonstration. Measure first success with the task below.</sub></p>
 
 ---
 
@@ -17,7 +19,7 @@ Choose your model, inspect execution, and review the delivered files.</p>
 
 **Prerequisites:** a computer that can run the app and a usable model provider, installed local model, or authenticated local CLI. API use requires your own key. This example uses text and simple shapes; it needs no image/video model, messaging channel, or extra connector. Have PowerPoint, WPS or LibreOffice available to open and check the downloaded deck.
 
-1. **Install and launch.** Choose the macOS / Windows package for your architecture from [Releases](https://github.com/CatCatUncle/openworkbuddy/releases/latest): Windows installer `*-win-setup.exe`, portable `*-win-x64-portable.exe` / `*-win-arm64-portable.exe`, or macOS `.dmg`. On Linux, use source below or [Docker deployment](docs/部署.md).
+1. **Install and launch.** On the [Releases page](https://github.com/CatCatUncle/AijentraWork/releases/latest), choose `*-win-setup.exe` for Windows. On a Mac, check **About This Mac**: use `*-mac-arm64.dmg` for Apple silicon or `*-mac-x64.dmg` for Intel. On Linux, use the source instructions below or [Docker](docs/部署.md).
 2. **Connect a model.** Register on first launch. In Settings → Models, enter the provider, exact model ID, API URL and key, then test the connection. An installed local CLI can also be selected under Settings → Agent.
 3. **Copy the task and open the result.** Select Craft mode and paste the task below. Preview or download `project-update.pptx` from the results panel, open it in presentation software and check all four slides. Then ask: “Turn the next-week plan on slide 4 into a two-column table. Keep the other slides unchanged.”
 
@@ -39,11 +41,21 @@ and provide an openable file in the results panel.
 **Timing:** start when installation begins and stop when the first file opens and passes review. Record download, startup, model setup and task wait separately. Three minutes is a design target; actual time depends on network, model readiness and execution. No measured first-success rate has been published yet.
 
 <details>
-<summary><b>Run from source: Node.js 22+, npm and Git</b></summary>
+<summary><b>Upgrading from an older version or using Windows portable</b></summary>
+
+- **Before updating**, let tasks finish, quit the app and back up your data folder: `~/OpenWorkBuddy` on macOS, `%USERPROFILE%\OpenWorkBuddy` on Windows, or your custom `OPENWORKBUDDY_HOME`.
+- **Installed app**: install the new build for your platform over the existing one. Installers still use the name `OpenWorkBuddy`. Keep your data folder name unchanged.
+- **Windows portable**: replace the executable with `*-win-x64-portable.exe` or `*-win-arm64-portable.exe` for your system. It extracts on each launch, so give it time to open.
+- **Verify your download** against `SHA256SUMS.txt` from the same release. Files ending in `.blockmap` or `.yml` are not installers.
+
+</details>
+
+<details>
+<summary><b>Run from source: Node.js 22.13+ on the 22.x line or 24+, plus npm and Git</b></summary>
 
 ```bash
-git clone https://github.com/CatCatUncle/openworkbuddy.git
-cd openworkbuddy
+git clone https://github.com/CatCatUncle/AijentraWork.git
+cd AijentraWork
 npm ci
 npm start
 ```
@@ -57,7 +69,8 @@ After the server starts, open <http://localhost:3800> and continue with steps 2�
 | Where it fails | Next step |
 |---|---|
 | The OS blocks first launch | Follow the OS-specific [launch instructions](docs/安装与启动.md) |
-| `npm ci` fails downloading Electron | Check network access and Node version; see [source troubleshooting](docs/安装与启动.md#启动时容易卡住的几件事) |
+| A download fails during setup or first desktop launch | Check network access and Node version; see [source troubleshooting](docs/安装与启动.md#启动时容易卡住的几件事) |
+| A GitHub skill is missing files or shows `fetch failed` | Back up local edits, then reinstall from the skill folder or its `SKILL.md` link. Check the installed file count. If the download fails, check the system proxy and VPN routing for the host shown in the error. [Details](docs/扩展.md#从-github-安装技能包) |
 | The server port is in use | macOS / Linux: `PORT=3801 npm start`; Windows cmd: `set PORT=3801 && npm start`; open the new port |
 | Model testing or the task returns an upstream error | Check the API URL, model ID, key and provider quota; see [model setup](docs/配置模型.md) |
 | The task waits for an answer or approval | Review the question or approval card above the input, or open the inbox |
@@ -65,7 +78,9 @@ After the server starts, open <http://localhost:3800> and continue with steps 2�
 
 HTML embedded previews use isolated temporary storage (up to 64 MiB each for `localStorage` and `sessionStorage`, cleared when closed). For a web app that must keep records, choose **Open manually in browser** above the preview. It starts a loopback-only server and opens the current page in your browser, where data survives refreshes under that browser's native storage quota. Keep using the page's own export/backup feature for important data.
 
-Next, try the [core scenarios](#you-say-it-it-hands-you-the-file) or read the [user guide](https://catcatuncle.github.io/openworkbuddy/guides/user.html). Star to bookmark the project; use **Watch → Custom → Releases** for release notifications.
+**Find the deck again:** open **Search task history** in the sidebar, choose **Files** and type `project-update.pptx`. Use ↑ / ↓ to select a conversation, Enter to open it and Esc to close search. Pin a frequent task to find it under **Pinned**.
+
+Next, try the [core scenarios](#you-say-it-it-hands-you-the-file) or read the [user guide](https://catcatuncle.github.io/AijentraWork/guides/user.html). Star to bookmark the project; use **Watch → Custom → Releases** for release notifications.
 
 Adjust font size, theme and density from the profile menu → Appearance.
 
@@ -98,7 +113,7 @@ The current macOS packages use ad-hoc signing and are not Apple-notarized. Use i
 | "Make a 30-second product promo, vertical and horizontal" | a form for length, aspect and sound → voice-over, motion, compositing → `.mp4` |
 
 <p align="center">
- <img src="docs/images/how-it-works.en.svg" width="1190" alt="Ask once; OpenWorkBuddy plans, executes and verifies, and hands back PPTX / DOCX / XLSX / HTML files">
+ <img src="docs/images/how-it-works.en.svg" width="1190" alt="Ask once; Aijentra Work plans, executes and verifies, and hands back PPTX / DOCX / XLSX / HTML files">
 </p>
 
 > [!NOTE]
@@ -145,13 +160,13 @@ Model routing, tool calls, file acceptance, memory, permissions and local traces
 <summary><b>📣 Want to tell someone about it? Copy this</b></summary>
 
 ```text
-OpenWorkBuddy: a source-available AI office workbench that runs on your own machine under PolyForm Noncommercial 1.0.0.
+Aijentra Work: a source-available AI office workbench that runs on your own machine under PolyForm Noncommercial 1.0.0.
 Ask once; it plans, does the work, checks it, and hands you a PPT / Word / Excel / web page you can open, not a chat log.
 · Any model: DeepSeek, Qwen, Kimi, GLM, Ollama, or the Claude Code / Codex already on your machine
 · Your data stays local and it listens on 127.0.0.1 by default; or run it on a server for your team, each person binding their own WeChat or Feishu
 · Adding a capability = dropping in one Markdown file
 Good for: people who live in decks, weekly reports and research docs; teams that want a self-hosted AI assistant; developers who want to see how an agent is built.
-Free for personal non-commercial use: https://github.com/CatCatUncle/openworkbuddy
+Free for personal non-commercial use: https://github.com/CatCatUncle/AijentraWork
 ```
 
 </details>
@@ -193,7 +208,7 @@ The itinerary in the answer becomes a trip card: switch between days, every stop
 **"Every morning at seven, send me today's weather and what I should watch out for, on Feishu."**
 
 <p align="center">
- <img src="docs/images/case-schedule-feishu.jpg" width="820" alt="A scheduled OpenWorkBuddy task pushing a morning briefing to Feishu: today's weather and UV, tomorrow's rain, plus two things worth doing today">
+ <img src="docs/images/case-schedule-feishu.jpg" width="820" alt="A scheduled Aijentra Work task pushing a morning briefing to Feishu: today's weather and UV, tomorrow's rain, plus two things worth doing today">
 </p>
 
 Scheduled tasks run while the application is running. Automation → Run history shows execution and notification delivery separately. Feishu notifications require bot credentials and an explicit recipient ID in Assistant settings; see [IM and scheduled tasks](docs/IM与定时任务.md).
@@ -209,7 +224,7 @@ Edit character and location descriptions and choose an image model directly on t
 Ark portrait errors stay on the card. Use approved asset IDs for reference generation; video frame uploads preserve original bytes. [Portrait assets and generation modes](docs/无限画布使用.md#火山视频提示输入图片可能包含真人).
 
 <p align="center">
- <img src="docs/images/canvas-start.png" width="960" alt="OpenWorkBuddy canvas example: start an image or video, import assets and open Agent when needed">
+ <img src="docs/images/canvas-start.png" width="960" alt="Aijentra Work canvas example: start an image or video, import assets and open Agent when needed">
 </p>
 
 <details>
@@ -230,7 +245,7 @@ Edit models, references and prompts on cards, compare versions and open Agent wh
 ## Put it on a server for your team: multi-user, self-hosted
 
 ```bash
-git clone https://github.com/CatCatUncle/openworkbuddy.git && cd openworkbuddy
+git clone https://github.com/CatCatUncle/AijentraWork.git && cd AijentraWork
 bash deploy.sh --domain buddy.example.com # Docker + automatic HTTPS
 ```
 
@@ -250,6 +265,8 @@ Assistant mode can also select local Codex, Claude Code, or a configured API mod
 
 `openworkbuddy` shares **one** set of config, skills, memory, connectors and sessions with the desktop app — start something in the terminal and you can watch it and chime in from your phone; stop halfway on the desktop and `openworkbuddy resume` picks it up.
 
+On Windows, use `*-win-setup.exe` and open the desktop app once. Then open a new PowerShell or Command Prompt window and run `openworkbuddy`. The installer bundles the CLI runtime.
+
 Inside a source folder it uses a lean coding profile and edits in place. The default display keeps one progress line, the final answer and files actually changed in the current turn. Use `/details` for tool output, `/usage` for token usage, and `/verbose on` for detailed activity. Say “open it” after creating a page to open the session's result with a local application, or use `/open 1` and `/open subdirectory/index.html`.
 
 ```bash
@@ -264,6 +281,8 @@ openworkbuddy paths config # print only the config path
 openworkbuddy models # list configured models and channels offline
 openworkbuddy models test "My Qwen gateway" # send one fixed ping to the selected channel
 openworkbuddy sessions --search "sales data" # search desktop and terminal sessions locally
+openworkbuddy sessions 5 --pinned --with-files # five most recent pinned sessions with files
+openworkbuddy sessions 1 --search "project-update.pptx" --with-files --ids # only the most recent matching session ID
 openworkbuddy run -m "My Qwen gateway" "write my weekly report" # select a named model for this run
 ```
 
@@ -274,7 +293,7 @@ One-shot and pipe mode **never** ask you questions, so scripts and cron don't ha
 ## How it's put together
 
 <p align="center">
- <img src="docs/images/architecture.en.svg" width="1120" alt="OpenWorkBuddy architecture: desktop, CLI and IM clients enter through their hosts into the Agent Runtime, which coordinates models, safety, tools, project context, deliverables and traces">
+ <img src="docs/images/architecture.en.svg" width="1120" alt="Aijentra Work architecture: desktop, CLI and IM clients enter through their hosts into the Agent Runtime, which coordinates models, safety, tools, project context, deliverables and traces">
 </p>
 
 Entry points are `server.js`, `cli.js` and `src/im/`; the Agent is in `src/agent/agent.js`, with tools in `src/agent/tools.js` and `src/tools/`. Sessions, config and usage are stored locally under `data/`; task files go to the project workspace. See [code architecture](docs/代码架构.md) for layers and [implementation details](docs/实现细节.md) for a task walkthrough (both Chinese).
@@ -283,6 +302,10 @@ The built-in Agent alternates model decisions and tool execution, with concurren
 
 ## What's new
 
+- **Dec 21** v0.23.1: GitHub `SKILL.md` links now install the folder with its scripts and templates. Desktop installs use the system proxy and try ZIP if Git fails. Reinstall incomplete skills after backing up local edits.
+- **Dec 13** v0.23.0: Filter history by pinned tasks or generated files, open results with the keyboard and list session IDs in the CLI. Long replies and background conversations need less repeated rendering.
+- **Dec 6** v0.22.0: Branch conversations, delete individual replies, connect multiple messaging accounts, and search history more smoothly with Chinese input.
+- **Dec 4** v0.21.8: Allow unlimited task steps, resume Goal mode after run limits, and bundle a Windows console runtime for the CLI.
 - **Dec 2** v0.21.2: Use the up arrow on a queued message to send it to the running task with its attachments and notes.
 - **Dec 1** v0.21.1: Start replies sooner, add follow-ups to running or queued tasks, load skills on demand, and list CLI sessions as JSON.
 - **Nov 30** v0.20.2: Honor model retry timing, skip unnecessary summaries, and show the first reply sooner.
@@ -327,7 +350,7 @@ It runs commands, edits files and goes online, so there are command approvals, f
 
 ## Contributing
 
-- **Something broke? [Open an issue](https://github.com/CatCatUncle/openworkbuddy/issues/new)**, even if it's one line of error text. Scrub your API keys first.
+- **Something broke? [Open an issue](https://github.com/CatCatUncle/AijentraWork/issues/new)**, even if it's one line of error text. Scrub your API keys first.
 - **10 minutes** — write a skill: one Markdown file at `skills/<name>/skill.md`, live on save. [Template](CONTRIBUTING.md#提交一个技能3-分钟)
 - **One evening** — pick an issue: `npm install && npm start` runs it, `npm test` goes green without any API key
 
@@ -339,13 +362,13 @@ Looking for a **source-available alternative to Claude Cowork, Codex, Doubao or 
 
 | You use / you're looking for | Comparison |
 |---|---|
-| Claude Cowork | [Open-source Claude Cowork alternative — self-hosted, any model](https://catcatuncle.github.io/openworkbuddy/alternatives/claude-cowork/) |
-| Codex | [Codex alternative for office work — and it can drive the Codex CLI](https://catcatuncle.github.io/openworkbuddy/alternatives/codex/) |
-| Doubao | [Doubao office alternative — still runs Doubao models](https://catcatuncle.github.io/openworkbuddy/alternatives/doubao/) |
-| Qwen | [Qwen office alternative — runs Qwen via DashScope or Ollama](https://catcatuncle.github.io/openworkbuddy/alternatives/qwen/) |
-| DeepSeek | [DeepSeek agent harness — paste a key and it works](https://catcatuncle.github.io/openworkbuddy/alternatives/deepseek-agent/) |
+| Claude Cowork | [Open-source Claude Cowork alternative — self-hosted, any model](https://catcatuncle.github.io/AijentraWork/alternatives/claude-cowork/) |
+| Codex | [Codex alternative for office work — and it can drive the Codex CLI](https://catcatuncle.github.io/AijentraWork/alternatives/codex/) |
+| Doubao | [Doubao office alternative — still runs Doubao models](https://catcatuncle.github.io/AijentraWork/alternatives/doubao/) |
+| Qwen | [Qwen office alternative — runs Qwen via DashScope or Ollama](https://catcatuncle.github.io/AijentraWork/alternatives/qwen/) |
+| DeepSeek | [DeepSeek agent harness — paste a key and it works](https://catcatuncle.github.io/AijentraWork/alternatives/deepseek-agent/) |
 
-OpenWorkBuddy is an independent project under PolyForm Noncommercial 1.0.0, not affiliated with any of these companies. Commercial use requires a separate license.
+Aijentra Work is an independent project under PolyForm Noncommercial 1.0.0, not affiliated with any of these companies. Commercial use requires a separate license.
 
 ## Docs
 
@@ -353,7 +376,7 @@ First-success testing, timing definitions and missing metrics → [Adoption and 
 
 Most docs are in Chinese; the code and comments are the source of truth.
 
-Online guides: **[User guide](https://catcatuncle.github.io/openworkbuddy/guides/user.html)** · **[Developer guide](https://catcatuncle.github.io/openworkbuddy/guides/developer.html)** · [Bilingual project website](https://catcatuncle.github.io/openworkbuddy/)
+Online guides: [Desktop user guide](https://catcatuncle.github.io/AijentraWork/guides/user.html) · [Developer guide](https://catcatuncle.github.io/AijentraWork/guides/developer.html) · [Project website](https://aijentra.com/ai-office/)
 
 | Doc | What's in it | Doc | What's in it |
 |---|---|---|---|
@@ -369,14 +392,19 @@ Online guides: **[User guide](https://catcatuncle.github.io/openworkbuddy/guides
 
 ## Also by the same author
 
-- **[toolward](https://github.com/CatCatUncle/toolward)** — a static safety check for agent skills and MCP connectors: 37 rules in six families, zero runtime dependencies, Node 20.10+. Run `npm i -g toolward` and OpenWorkBuddy picks it up as a second ruler automatically; skip it and nothing changes. Like this project it is PolyForm Noncommercial.
+- **[toolward](https://github.com/CatCatUncle/toolward)** — a static safety check for agent skills and MCP connectors: 37 rules in six families, zero runtime dependencies, Node 20.10+. Run `npm i -g toolward` and Aijentra Work picks it up as a second ruler automatically; skip it and nothing changes. Like this project it is PolyForm Noncommercial.
 
 ## Commercial license · Enterprise services
 
-> [!IMPORTANT]
-> **Free for personal non-commercial use, schools and non-profits. Company use (even internal only) and personal commercial use require a paid commercial license.**
-> Companies may evaluate it free for up to 30 days, as long as it isn't used in real business yet; long-term use requires a license.
-> **To purchase a commercial license, email [contact@aijentra.com](mailto:contact@aijentra.com) or add WeChat `agi_smith`.** Include your company, use case and expected user count; mention “OpenWorkBuddy commercial license” in your WeChat request. Terms: [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+Licensing: [contact@aijentra.com](mailto:contact@aijentra.com) · WeChat: `agi_smith`
+
+Building a product for clients? Use the [client delivery checklist (Chinese)](docs/commercial-delivery.md) to distinguish document delivery from distributing software or hosting a service. Specify who receives the build, whether source code is included and how additional deployments will be priced.
+
+> **Evaluating Aijentra Work for your team?** Companies may test it for up to 30 days without using it for real business. Production use, including internal work, requires a commercial license. Personal noncommercial use and eligible educational and nonprofit uses are free.
+>
+> [Compare licensing scenarios](https://aijentra.com/en/ai-office/#licensing) · [Deployment](docs/部署.md) · [Terms](COMMERCIAL-LICENSE.md)
+
+For internal deployment, specify user count, hosting and model location. For client projects, distinguish hosted use from shipping software or source code. For SaaS or redistribution, define tenant scope and branding separately. Software licensing, implementation and inference are separate costs.
 
 | Your situation | License needed? |
 |---|---|
@@ -400,17 +428,17 @@ Beyond licensing, we take on enterprise AI work:
 
 The author is a former big-tech Agent engineer who has delivered AI solutions for cross-border e-commerce, manufacturing, AI startups, private funds, major consumer brands and state-owned enterprises. Based in Shenzhen — visits welcome.
 
-📮 Licensing and business inquiries: **[contact@aijentra.com](mailto:contact@aijentra.com)** · WeChat: **`agi_smith`**
+[Commercial licensing and deployment](https://aijentra.com/en/ai-office/#licensing)
 
 ## License
 
-**Free for personal non-commercial use, schools and non-profits; company use (even internal only) and personal commercial use need a commercial license.** Companies may evaluate free for 30 days. To purchase a commercial license, email **[contact@aijentra.com](mailto:contact@aijentra.com)** or add WeChat **`agi_smith`** (mention “OpenWorkBuddy commercial license”).
+Personal noncommercial use is free. Commercial use requires a commercial license. For evaluation and commercial use, refer to [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
 
 [PolyForm Noncommercial 1.0.0](LICENSE); terms and what unlicensed commercial use leads to are in [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md). Deploy configs, scripts and skill templates are also MIT ([the list](COMMERCIAL-LICENSE.md#按-mit-授权的部分)); the name and logo aren't licensed.
 
 Anyone who copies or redistributes any part of this software must keep the license terms (or their URL) and every line beginning with `Required Notice:` at the top of [LICENSE](LICENSE).
 
-Official releases are published only at CatCatUncle/openworkbuddy on GitHub and its Releases. Installers from other sources get no updates or support from the author; users' rights are those under the PolyForm Noncommercial License 1.0.0 and any commercial license.
+Official releases are published only at CatCatUncle/AijentraWork on GitHub and its Releases. Installers from other sources get no updates or support from the author; users' rights are those under the PolyForm Noncommercial License 1.0.0 and any commercial license.
 
 **KylinWork and others built on this project's code without the author's permission and changed its license; the author has demanded they be taken down everywhere.**
 
@@ -418,18 +446,18 @@ Copyright (c) 2026 开发者猫叔 (DeveloperCatUncle)
 
 ## Disclaimer
 
-An independent, source-available project under PolyForm Noncommercial 1.0.0, not affiliated with Tencent or its WorkBuddy product and containing none of its code or assets; IM integrations use public APIs only. Borrowed ideas are credited in [NOTICE.md](NOTICE.md). Concerns → [Issues](https://github.com/CatCatUncle/openworkbuddy/issues).
+An independent, source-available project under PolyForm Noncommercial 1.0.0, not affiliated with Tencent or its WorkBuddy product and containing none of its code or assets; IM integrations use public APIs only. Borrowed ideas are credited in [NOTICE.md](NOTICE.md). Concerns → [Issues](https://github.com/CatCatUncle/AijentraWork/issues).
 
 ## Support this project
 
 <p align="center">
- <a href="https://github.com/CatCatUncle/openworkbuddy">
+ <a href="https://github.com/CatCatUncle/AijentraWork">
  <img src="docs/images/star-guide.svg" width="640" alt="That Star button in the top-right corner — press it">
  </a>
 </p>
 
 <p align="center">
- <a href="https://github.com/CatCatUncle/openworkbuddy"><img src="https://img.shields.io/github/stars/CatCatUncle/openworkbuddy?style=for-the-badge&logo=github&label=Star%20this%20repo&color=5b5ff7" alt="Star this repo"></a>
+ <a href="https://github.com/CatCatUncle/AijentraWork"><img src="https://img.shields.io/github/stars/CatCatUncle/AijentraWork?style=for-the-badge&logo=github&label=Star%20this%20repo&color=5b5ff7" alt="Star this repo"></a>
 </p>
 
 <p align="center">
@@ -441,18 +469,18 @@ An independent, source-available project under PolyForm Noncommercial 1.0.0, not
 Thanks to everyone who has changed something here. Want to join them: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <p align="center">
-<a href="https://github.com/CatCatUncle/openworkbuddy/graphs/contributors">
- <img src="https://contrib.rocks/image?repo=CatCatUncle/openworkbuddy" alt="OpenWorkBuddy contributors">
+<a href="https://github.com/CatCatUncle/AijentraWork/graphs/contributors">
+ <img src="https://contrib.rocks/image?repo=CatCatUncle/AijentraWork" alt="Aijentra Work contributors">
 </a>
 </p>
 
 ## Star history
 
 <p align="center">
-<a href="https://star-history.com/#CatCatUncle/openworkbuddy&Date">
+<a href="https://star-history.com/#CatCatUncle/AijentraWork&Date">
  <picture>
- <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=CatCatUncle/openworkbuddy&type=Date&theme=dark">
- <img src="https://api.star-history.com/svg?repos=CatCatUncle/openworkbuddy&type=Date" alt="Star History Chart" width="600">
+ <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=CatCatUncle/AijentraWork&type=Date&theme=dark">
+ <img src="https://api.star-history.com/svg?repos=CatCatUncle/AijentraWork&type=Date" alt="Star History Chart" width="600">
  </picture>
 </a>
 </p>

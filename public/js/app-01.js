@@ -929,9 +929,18 @@ function paintStream(el) {
     el.append(done, live);
     sp = el._split = { done, live, html: "", raw: "", live_html: null };
   }
+  // 只跨已验证的空行边界复用纯段落。能跨段的链接、SVG、代码围栏和裸语言名
+  // 都留给全文解析；每次推进切点时也仍按全文结果验证，收尾照旧整段渲染。
+  if (sp.plainHtml && sp.plainHtml === sp.html && el._raw.length - sp.raw.length <= STREAM_TAIL
+    && el._raw.startsWith(sp.raw) && el._raw[sp.raw.length] === "\n") {
+    const part = renderMd(el._raw.slice(sp.raw.length + 1), null, true);
+    const tail = part ? "\n" + part : "";
+    if (tail !== sp.live_html) { sp.live.innerHTML = tail; sp.live_html = tail; }
+    return;
+  }
   const html = renderMd(el._raw, null, true);
   if (!html.startsWith(sp.html)) { // 后来的字改了前面的排版：认赔，整块重来
-    sp.done.innerHTML = ""; sp.html = ""; sp.raw = ""; sp.live_html = null;
+    sp.done.innerHTML = ""; sp.html = ""; sp.raw = ""; sp.live_html = null; sp.plainHtml = null;
   }
   // 尾巴长了就把「空行之前、围栏闭合」的那一段固化进 done，之后每帧不再碰它
   if (el._raw.length - sp.raw.length > STREAM_TAIL) {
@@ -942,6 +951,7 @@ function paintStream(el) {
       if (html.startsWith(candHtml) && candHtml.startsWith(sp.html) && balancedHtml(candHtml)) {
         sp.done.insertAdjacentHTML("beforeend", candHtml.slice(sp.html.length));
         sp.html = candHtml; sp.raw = cand; sp.live_html = null;
+        sp.plainHtml = /[<`\x00\[]|^[^\S\n]*[a-z]+[^\S\n]*$/im.test(cand) ? null : candHtml;
       }
     }
   }
@@ -1633,7 +1643,8 @@ function createTurnUI(userText, turnMode, forSid, shown, into) {
     const el = ensureText();
     el._raw += delta;
     // 首段文字下一拍就画出来，后续每 100ms 合帧，只重写还在长的那一小截。
-    if (el._pend) return;
+    // 第一次脱离页面仍等一帧，兼容刚创建还没挂上的回合。已欠帧就等切回时 flush。
+    if (el._pend || (el._dirty && !el.isConnected)) return;
     el._pend = true;
     const delay = el.isConnected && !el._split ? 0 : 100;
     el._timer = setTimeout(() => {
@@ -1641,6 +1652,7 @@ function createTurnUI(userText, turnMode, forSid, shown, into) {
       // 后台对话的回合不在页面上（切走了），画了也没人看：只记一笔「欠一帧」，切回来时 flush 一次画完。
       // 2026-09-28 实测：6 个对话同时出字，每 100ms 一帧里 5/6 的排版花在看不见的 DOM 上，对话越多越卡
       if (!el.isConnected) { el._dirty = true; return; }
+      el._dirty = false;
       promoteTail(el); // 挪位置跟着渲染帧走，不在逐 chunk 的路上判
       paintStream(el);
       if (turnSid === sessionId) scrollBottom(); // 后台并行会话的增量不许滚动当前看的对话
@@ -1709,6 +1721,10 @@ function createTurnUI(userText, turnMode, forSid, shown, into) {
   };
 
   function handleEvent(ev) {
+    if (ev.type === "done" && ev.turnAt) {
+      turn.dataset.replyAnchor = String(ev.turnAt);
+      setTimes(ev.turnAt, ev.replyAt);
+    }
     // 专家清单只属于它的子任务；已结束的回合不被迟到清单重新拉成运行中。
     if ((ev.type === "todos" || ev.type === "milestones") && (ev.depth > 0 || finished)) return;
     if (ev.type === "tool_result" && !(ev.depth > 0)) { progressCalls++; paintProgress(); }
@@ -2256,6 +2272,10 @@ function createTurnUI(userText, turnMode, forSid, shown, into) {
     bar.className = "turn-actions";
     bar.innerHTML =
       `<button class="ta-btn" data-a="copy" title="复制回复" aria-label="复制回复">${ic("copy")}</button>` +
+      (turn.dataset.replyAnchor !== undefined
+        ? `<button type="button" class="ta-btn" data-a="branch" title="在新对话中分支" aria-label="在新对话中分支">${ic("git-branch")}</button>` +
+          `<button type="button" class="ta-btn" data-a="delete-reply" title="删除这条回复" aria-label="删除这条回复">${ic("trash-2")}</button>`
+        : "") +
       `<button class="ta-btn" data-a="quote" title="引用这条回复来追问（先选中一段就只引那一段）" aria-label="引用">${ic("text-quote")}</button>` +
       `<button class="ta-btn" data-a="regen" title="重新生成" aria-label="重新生成">${ic("refresh-cw")}</button>` +
       (typeof amPlatformOwner === "function" && amPlatformOwner() ? `<button class="ta-btn" data-a="trace" title="看这一轮调了哪些工具、花了多久" aria-label="执行过程">${ic("activity")}</button>` : "") +
@@ -2266,6 +2286,10 @@ function createTurnUI(userText, turnMode, forSid, shown, into) {
     if (typeof paintMsgTime === "function") paintMsgTime(bar.querySelector(".msg-time"), turn.dataset.replyAt);
     const traceBtn = bar.querySelector("[data-a=trace]");
     if (traceBtn) traceBtn.onclick = () => openTraceOfTurn(turn, turnSid);
+    for (const action of ["branch", "delete-reply"]) {
+      const button = bar.querySelector(`[data-a=${action}]`);
+      if (button) button.onclick = () => changeChatReply(turnSid, turn, action, button);
+    }
     const u = turn._usage;
     const meta = bar.querySelector(".ta-meta");
     if (u && (u.prompt || u.completion)) {
@@ -2441,13 +2465,12 @@ function createTurnUI(userText, turnMode, forSid, shown, into) {
   /** 回合刚挂回页面（点回这条对话、刷新后接回）：后台期间欠下的那几帧一次画完。
    *  已经合回整块的段落 sealStream 当时就按全文画好了，这里只补还在长、又没排上帧的那一段 */
   const flush = () => {
-    for (const el of turn.querySelectorAll(".a-text")) {
-      if (!el._dirty) continue;
-      el._dirty = false;
-      if (el._sealed || el._pend) continue; // 已定稿的不用画；已经排上帧的等那一帧自己画
-      promoteTail(el);
-      paintStream(el);
-    }
+    // endText 已同步封存旧段，只有当前这一段能欠帧。长回合无需遍历所有历史节点。
+    const el = currentText;
+    if (!el || !el._dirty || el._sealed || el._pend) return;
+    el._dirty = false;
+    promoteTail(el);
+    paintStream(el);
   };
   /** 回放用：这一轮记录里的时间。直播时不调，按当下算 */
   function setTimes(userAt, replyAt) {
@@ -3765,6 +3788,13 @@ fetch("/api/files").then(r => r.json()).then(f => { if (Array.isArray(f)) { rend
 
 // ================= 助理模式（IM 通道状态 + 最近消息） =================
 const WS_STATE_TXT = { connected: "已连接", connecting: "连接中…", reconnecting: "重连中…", failed: "连接失败", idle: "已断开", off: "未启动", unknown: "未知" };
+function imConnectionOnline(connection) {
+  const status = connection.status || {};
+  if (!status.configured) return false;
+  if (connection.type === "feishu") return status.ws?.state === "connected";
+  if (connection.type === "wecom_app") return !!status.callback_ready;
+  return status.state === "connected";
+}
 // 上一问还没回来就别再问：连接被占满时（2026-09-28，同时跑 6 个对话）每 15 秒的这一问全在浏览器里排着，
 // 一腾出连接就一齐砸到服务端，每一问都要扫一遍 IM 会话目录。10 秒没回话就当这一问作废
 let imStatusBusy = false;
@@ -3782,6 +3812,7 @@ async function refreshImStatus() {
     if ((s.wecom_app || {}).configured && s.wecom_app.callback_ready) n++;
     if ((s.wechat_mp || {}).configured && s.wechat_mp.callback_ready) n++;
     if (s.wecom.configured) n++;
+    n += (s.connections || []).filter(imConnectionOnline).length;
     const sub = document.getElementById("ab-sub");
     if (sub) sub.textContent = n ? `${n} 个通道在线` : "IM 远程指挥";
   } catch {} finally { imStatusBusy = false; }

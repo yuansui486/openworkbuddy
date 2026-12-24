@@ -18,7 +18,7 @@ function readSession(file) {
 }
 
 /** @param {string} dir @param {number} count */
-function listSessions(dir, count, { cliOnly = false, project = "", search = "", includeBody = false } = {}) {
+function listSessions(dir, count, { cliOnly = false, project = "", search = "", pinned = false, withFiles = false, includeBody = false } = {}) {
   let names;
   try { names = fs.readdirSync(dir); } catch (error) {
     if (error.code === "ENOENT") return [];
@@ -37,20 +37,24 @@ function listSessions(dir, count, { cliOnly = false, project = "", search = "", 
   }
   recent.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
   const query = search.trim().toLowerCase();
-  const digestOf = (query || includeBody) ? require("../core/memory/session-search").digestOf : null;
+  const index = (query || includeBody || withFiles) ? require("../core/memory/session-search") : null;
   const limit = Math.floor(count);
   const rows = [];
   for (const { name, file, mtime } of recent) {
     if (rows.length >= limit) break;
     const session = readSession(file);
     if (!session || (project && session.project !== project)) continue;
+    if (pinned && !(Number(session.pinned_at) > 0)) continue;
+    const files = withFiles ? index.filesOf(session) : undefined;
+    if (withFiles && !files.length) continue;
     const id = name.slice(0, -5);
     const title = String(session.title || "");
-    const body = digestOf && (includeBody || !`${id}\n${title}`.toLowerCase().includes(query)) ?
-      digestOf(session, includeBody ? 1200 : undefined) : "";
-    if (query && !`${id}\n${title}\n${body}`.toLowerCase().includes(query)) continue;
+    const match = !query || id.toLowerCase().includes(query) || title.toLowerCase().includes(query);
+    const body = (includeBody || !match) ? index.digestOf(session, includeBody ? 1200 : undefined, files) : "";
+    if (!match && !body.toLowerCase().includes(query)) continue;
     const transcript = Array.isArray(session.transcript) ? session.transcript : [];
-    const turns = transcript.filter((turn) => turn?.type === "user").length;
+    let turns = 0;
+    for (const turn of transcript) if (turn?.type === "user") turns++;
     rows.push({ id, mtime, title, turns, from: id.startsWith("cli_") ? "命令行" : "桌面", engine: session.engine || "", body });
   }
   return rows;

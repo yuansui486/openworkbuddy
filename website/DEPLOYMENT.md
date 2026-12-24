@@ -14,12 +14,13 @@
 
 ## 正式域名与临时子域名
 
-- 正式域名：`https://openworkbuddy.work/`，2026-11-05 用户已提交备案，等待审核。保留该域名原有解析和部署。
+- 项目官网：<https://aijentra.com/ai-office/>
+- 独立站旧域名：`openworkbuddy.work`，2026-11-05 用户已提交备案，等待审核。保留该域名原有解析和部署。
 - 临时入口：`https://openworkbuddy.zhantaiyingxiao.cn/`，使用站台营销域名下的独立虚拟主机。
 
 用户再次明确：`openworkbuddy.work` 未获批前不得展示任何 ICP 备案号，也不能借用站台营销的备案号。正式站全站 HTML 已核对没有备案号和工信部链接。站台营销名下的临时子域名按其所属网站显示已核验的 `粤ICP备2026086918号`。
 
-构建正式官网：
+构建独立站（不是上述官网子路径的部署脚本）：
 
 ```sh
 python3 scripts/build.py

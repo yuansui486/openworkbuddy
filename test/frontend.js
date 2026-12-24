@@ -4227,7 +4227,7 @@ function testHistI18n() {
   const server = fs.readFileSync(path.join(root, "server.js"), "utf8");
   ok("重命名保留在任务菜单，顶栏没有重复入口", !/id="session-rename"/.test(html) && /act === "rename"/.test(app02), "重命名入口位置不符合当前设计");
   ok("顶栏不再占用空间显示日期", !/id="session-date"/.test(html), "日期标签仍在顶栏");
-  ok("旧会话日期取首条消息或存量时间兜底", /created_at: firstUserAt \|\| s\.created_at \|\| s\.updated_at/.test(server), "服务端没有提供兼容旧会话的创建日期");
+  ok("旧会话日期取首条消息或存量时间兜底", /created_at: (?:\(s\.branch_from && s\.created_at\) \|\| )?firstUserAt \|\| s\.created_at \|\| s\.updated_at/.test(server), "服务端没有提供兼容旧会话的创建日期");
   ok("预览对应当前任务成果时用任务名、日期和文件名显示", /activeTask\.dir/.test(app01) && /activeTask\.title/.test(app01) && /normalizedName\.slice\(taskPrefix\.length\)/.test(app01), "预览标题没有关联会话名与成果目录");
   // 源码里真这么拼：措辞改了这边当场红，词典跟着改
   for (const frag of ["\"已置顶\"", "`${d.getMonth() + 1}月${d.getDate()}日`", "产出过 ${s.files} 个文件", "`${on ? \"没置顶上\" : \"没取消掉\"}：${err}`"]) {
@@ -7669,6 +7669,19 @@ const STREAM_CHECKS = `
   const ratio = naiveMs / splitMs;
   ok("比每帧重建整棵 DOM 快 " + ratio.toFixed(1) + " 倍（" + Math.round(naiveMs) + "ms → " + Math.round(splitMs) + "ms）", ratio > 1.5, naiveMs + " vs " + splitMs);
 
+  // 跨空行才闭合的链接不能走纯段落快路。正文定稿后的普通追加也要逐帧和全文一致。
+  for (const marker of ["普通段落", "[跨段链接"]) {
+    const probe = document.createElement("div");
+    probe._raw = "## 报告\\n\\n进度已经更新。\\n\\n".repeat(170) + marker + "\\n\\n" + "正文".repeat(240);
+    paintStream(probe);
+    const check = document.createElement("div");
+    for (const more of ["](https://example.org)", "\\n\\n**完成**", "\\n\\n- 下一项"]) {
+      probe._raw += more;
+      paintStream(probe);
+      check.innerHTML = renderMd(probe._raw, null, true);
+      ok("流式分段对照：" + marker + more.trim(), probe._split.done.innerHTML + probe._split.live.innerHTML === check.innerHTML);
+    }
+  }
   // 尾巴没变就别碰 DOM
   const liveNode = el._split.live.firstElementChild;
   paintStream(el);
@@ -8732,7 +8745,9 @@ const IMPANE_HTML ="<!doctype html><meta charset='utf-8'><style>" + UI_CSS + "\n
 const IMPANE_STUBS = `
   ${IC_STUB}
 var esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+var I18N = { t: (s) => s };
 var SAVES = [], SAVES_AT = [], POSTS = [], NAV = [], TEST_FAIL = new Set(), REFRESHED = 0;
+var BINDINGS = new Map(), BINDING_SEQ = 0;
 var STATUS = { feishu: { configured: true, ws: { state: "connected" } }, qq: { configured: false, state: "off" }, wecom_app: { configured: false }, wechat_mp: { configured: false },
   wechat_ilink: { configured: false, state: "off" }, wecom: { configured: true }, dingtalk: { configured: false }, webhook: { configured: true, secret_set: false }, sessions: { count: 3 } };
 var QR = { status: "wait" }, SESS = { count: 3 };
@@ -8747,6 +8762,20 @@ window.fetch = async (url, opt) => {
   const u = String(url).split("?")[0];
   if (opt && opt.method === "POST") POSTS.push(u);
   const j = (o) => ({ ok: true, json: async () => o });
+  if (u === "/im/connections") {
+    if (opt?.method !== "POST") return j({ ok: true, connections: [...BINDINGS.values()] });
+    const id = String(++BINDING_SEQ).padStart(24, "0");
+    const connection = { ...JSON.parse(opt.body), id, settings: {}, status: {}, callback: "/im/c/" + id + "/feishu/events" };
+    BINDINGS.set(id, connection);
+    return j({ ok: true, connection });
+  }
+  if (u.startsWith("/im/connections/") && (opt?.method === "PATCH" || opt?.method === "DELETE")) {
+    const id = u.split("/").at(-1);
+    if (opt.method === "DELETE") { BINDINGS.delete(id); return j({ ok: true }); }
+    const connection = { ...BINDINGS.get(id), ...JSON.parse(opt.body) };
+    BINDINGS.set(id, connection);
+    return j({ ok: true, connection });
+  }
   if (u === "/im/status") return j(JSON.parse(JSON.stringify(STATUS)));
   // 成员自己那套：读回来密钥是打码的，回调地址带他自己的随机号
   if (u === "/im/my/config") {
@@ -8779,15 +8808,38 @@ const IMPANE_CHECKS = `
   renderImPane(pane, { im: { feishu: { app_id: "cli_x", app_secret: "sec" }, qq: {}, wecom_app: {}, wechat_mp: {}, wecom_bot_webhook: "https://qyapi/x", session_idle_hours: 12 } });
   await settle();
 
-  // ---- 1. 结构：五个分区、双栏、卡数 ----
+  // ---- 1. 结构：分区、双栏、卡数和多连接管理 ----
   const secs = [...pane.querySelectorAll(".im-sec")];
   const titles = secs.map((x) => x.querySelector(".im-sec-h b").textContent).join("|");
-  ok("五个分区按序", titles === "远程指挥|结果推送|发邮件|飞书增强|上下文管理", titles);
+  ok("消息连接和办公授权分开", titles === "消息接收与回复|添加更多连接|结果推送|发邮件|办公授权|上下文管理", titles);
   const lefts = new Set([...secs[0].querySelectorAll(".im-card")].map((c) => Math.round(c.getBoundingClientRect().left)));
   ok("双栏是真排出来的（卡片落在两个不同的 x 上）", lefts.size === 2, [...lefts].join(","));
-  ok("远程指挥 5 张 / 结果推送 3 张 / 发邮件 1 张 / 飞书增强 2 张", [5, 3, 1, 2].every((n, i) => secs[i].querySelectorAll(".im-card").length === n));
+  ok("消息 5 张 / 推送 3 张 / 邮件 1 张 / 办公授权 2 张", [5, 0, 3, 1, 2].every((n, i) => secs[i].querySelectorAll(".im-card").length === n));
   const card = (k) => pane.querySelector('[data-ch="' + k + '"]');
   const fsC = card("feishu"), qq = card("qq"), wcb = card("wecom_bot"), dt = card("dingtalk"), wx = card("wechat_ilink"), wca = card("wecom_app");
+  ok("飞书机器人与飞书个人授权各在对应分区", secs[0].contains(fsC) && fsC.querySelector(".tt b").textContent === "飞书机器人" && secs[4].contains(card("feishu_me")));
+  const add = pane.querySelector("[data-im-add]");
+  ok("添加入口包含三种可多绑的渠道", [...add.elements.namedItem("type").options].map(o => o.value).sort().join() === "feishu,wechat_ilink,wecom_app");
+  for (const name of ["销售飞书", "运营飞书"]) {
+    add.elements.namedItem("name").value = name;
+    add.requestSubmit();
+    await settle();
+  }
+  const [first, second] = [...pane.querySelectorAll(".im-binding")];
+  ok("同类可以在同一个账户添加两条连接", !!first && !!second && first.textContent.includes("销售飞书") && second.textContent.includes("运营飞书"));
+  ok("每条连接显示自己的回调地址", first.querySelector("[data-binding-callback]").value !== second.querySelector("[data-binding-callback]").value);
+  const binding = first.querySelector("form");
+  binding.elements.namedItem("app_id").value = "cli_first";
+  binding.elements.namedItem("app_secret").value = "first-secret";
+  binding.requestSubmit();
+  await settle();
+  ok("保存单条不修改别的连接", BINDINGS.get(first.dataset.binding).settings.app_id === "cli_first" && !BINDINGS.get(second.dataset.binding).settings.app_id);
+  const oldConfirm = window.askConfirm;
+  window.askConfirm = async () => true;
+  try { first.querySelector("[data-binding-remove]").click(); await settle(); }
+  finally { window.askConfirm = oldConfirm; }
+  ok("移除单条后另一条仍显示", !first.isConnected && second.isConnected && BINDINGS.size === 1);
+  second.open = false;
 
   // ---- 2. 状态决定收起/摊开/按钮 ----
   ok("连上的飞书卡：绿灯「已连接」", fsC.querySelector(".im-st").classList.contains("ok") && fsC.querySelector(".im-st em").textContent === "已连接");
@@ -9057,7 +9109,7 @@ const IMPANE_CHECKS = `
     await renderImPane(mp, { platform_owner: false, im_own: true, im: { wecom_bot_webhook: "https://qyapi/boss" } });
     await settle();
     const t2 = [...mp.querySelectorAll(".im-sec .im-sec-h b")].map((x) => x.textContent).join("|");
-    ok("成员页：没有「飞书增强」（那是服务器那份凭证）", t2 === "远程指挥|结果推送|发邮件|上下文管理", t2);
+    ok("成员页：可以多绑，服务器办公授权不显示", t2 === "消息接收与回复|添加更多连接|结果推送|发邮件|上下文管理", t2);
     ok("成员页：一句话讲清绑的是自己的", mp.textContent.includes("你自己的"));
     ok("成员页：不显示管理员那套的值", !mp.innerHTML.includes("qyapi/boss"));
     ok("成员页：飞书卡没有「扫码新建应用」（那颗会写进服务器配置）", !mp.querySelector('[data-act="newapp"]'));
@@ -14205,7 +14257,7 @@ const laneHtml = (sideW) => "<!doctype html><meta charset='utf-8'><style>" + UI_
   + "<button id='toggle-files'><span id='session-file-count'>文件</span></button><aside style='width:" + sideW + "px'>"
   + "<div class='lane-tabs' id='lane-tabs' role='tablist' aria-label='工作线'></div>"
   // 标题行那个计数徽章也摆上：它现在有「平时不显示、过滤时才写」这条规矩，没有这个元素就验不了
-  + "<div class='side-label'><span class='sl-t'>任务历史</span><span class='sl-n' id='hist-count'></span></div>"
+  + INDEX_SRC.slice(INDEX_SRC.lastIndexOf('<div class="side-label">', INDEX_SRC.indexOf('id="hist-find"')), INDEX_SRC.indexOf('<div id="history">'))
   + "<div id='history'></div></aside><button id='new-task'>新任务</button></body>";
 
 // ================= 侧栏：主次分明 + 任务历史可拖 =================
@@ -14417,6 +14469,7 @@ const SIDEBAR_CHECKS = `
 const LANE_HTML = laneHtml(250);
 const LANE_NARROW_HTML = laneHtml(180);
 const LANE_STUBS = [
+  "var imeKey = e => e.isComposing || e.keyCode === 229;",
   IC_STUB,
   "var esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');",
   "var stripSceneTag = (s) => String(s || '');",
@@ -14640,6 +14693,26 @@ const LANE_CHECKS = `
 
   byLane("cli").click();
 
+  const findBtn = document.getElementById("hist-find"), searchBox = document.getElementById("hist-q");
+  const press = (key, isComposing = false) => searchBox.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing, bubbles:true }));
+  sessions[0].files = 2;
+  sessions[1].pinned_at = 1;
+  findBtn.click();
+  document.querySelector('[data-scope="files"]').click();
+  ok("没有关键词也能找产出过文件的任务", ids() === "k1" && document.activeElement === searchBox, ids());
+  document.querySelector('[data-scope="pinned"]').click();
+  ok("切到已置顶后，不残留文件筛选", ids() === "k2", ids());
+  press("Escape", true);
+  ok("输入法选词不关搜索", !searchBox.hidden);
+  press("ArrowDown");
+  ok("方向键选中可见任务", hist.querySelector(".key-pick")?.dataset.id === "k2");
+  let openedHit = "";
+  hist.addEventListener("click", e => { openedHit = e.target.dataset.id; }, {once:true});
+  press("Enter");
+  ok("回车打开当前选择", openedHit === "k2", openedHit);
+  press("Escape");
+  ok("关闭搜索恢复列表和焦点", searchBox.hidden && document.activeElement === findBtn && histScope === "" && !hist.querySelector(".key-pick") && ids().split(",").length === 2);
+
   // ---- ⑧ 空态：告诉人「怎么让它出现」，不是干巴巴一句没有任务 ----
   sessions = []; cliLiveRows = [];
   renderHistory();
@@ -14726,6 +14799,9 @@ const LANE_CHECKS = `
     bgs.join(" / "));
   ok("注意力·等你（黄）和出错（红）的颜色分得开", bgs[3] !== bgs[1], bgs.join(" / "));
   syncAttentionInbox();
+  ok("收件箱·关闭时只更新角标，不创建通知行", document.getElementById("inbox-count").textContent === "3"
+    && !document.querySelector("#attention-inbox .inbox-row"));
+  document.getElementById("inbox-toggle").click();
   const inboxRows = [...document.querySelectorAll("#attention-inbox .inbox-row")];
   ok("收件箱·时间倒序，执行状态不抢占新消息", inboxRows.map((r) => r.dataset.inboxId).join() === "a1,a2,a3,a4", inboxRows.map((r) => r.dataset.inboxId).join());
   ok("收件箱·状态各自可辨，干净任务不列入", inboxRows.map((r) => r.dataset.state).join() === "running,error,unseen,ask" && !inboxRows.some((r) => r.dataset.inboxId === "a5"), inboxRows.map((r) => r.dataset.state).join());
@@ -14735,6 +14811,8 @@ const LANE_CHECKS = `
   scheduleInboxById.set("run-alone", { id: "run-alone", name: "独立排期结果", session_id: "schedule-session" });
   scheduleInboxRows = [{ id: "__schedule__:run-alone", title: "独立排期结果", state: "unseen", status: "定时任务已完成", at: 9 }];
   syncAttentionInbox();
+  ok("收件箱·关闭后刷新释放旧行", !document.querySelector("#attention-inbox .inbox-row"));
+  document.getElementById("inbox-toggle").click();
   const scheduleInboxRow = document.querySelector('[data-inbox-id="__schedule__:run-alone"]');
   ok("收件箱·独立排期结果也能进入列表", !!scheduleInboxRow && scheduleInboxRow.textContent.includes("定时任务已完成"));
   __OPENED.length = 0; scheduleInboxRow.click(); await Promise.resolve();
@@ -14863,6 +14941,13 @@ const HIST_KEYED_CHECKS = `
   ok("按行改·有题要答的顶到最上：顺序对、DOM 一字不差", same() && order() === "d,a,b,c", order());
   ok("按行改·挪位置不重建：a/b/c 还是原节点", row("a") === A && row("b") === B2 && row("c") === C);
   attnForget("d");
+
+  sessions[1].files = 4;
+  renderHistory();
+  ok("按行改·原地更新文件数不会沿用旧提示", row("b").title.includes("4 个文件"));
+  sessions[1].pinned_at = 12;
+  renderHistory();
+  ok("按行改·原地置顶更新按钮和排序", row("b").querySelector(".hpin").getAttribute("aria-pressed") === "true" && order() === "b,a,c,d");
 
   // ③ 删掉 b：b 没了，其余不换
   sessions = sessions.filter((s) => s.id !== "b");

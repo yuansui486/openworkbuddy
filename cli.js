@@ -165,10 +165,22 @@ function printSessions(dir, count) {
   const { listSessions } = require("./src/cli/cli-sessions");
   let rows;
   try {
-    rows = listSessions(dir, count, { project: opts.project || "", search: opts.search || "" });
+    rows = listSessions(dir, count, { project: opts.project || "", search: opts.search || "",
+      pinned: opts.pinned, withFiles: opts.withFiles });
   } catch {
     process.stderr.write(red("无法读取会话目录，请用 openworkbuddy paths sessions 确认位置和权限。\n"));
     process.exitCode = 1;
+    return;
+  }
+  // 人读的列表不让会话标题换行或改写终端；JSON 保留原始文字。
+  const line = (s) => String(s).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ").trim();
+  if (opts.ids) {
+    if (rows.some((r) => !r.id || line(r.id) !== r.id)) {
+      process.stderr.write("会话 ID 含控制字符或首尾空格，请用 --json 查看。\n");
+      process.exitCode = 1;
+      return;
+    }
+    for (const r of rows) process.stdout.write(r.id + "\n");
     return;
   }
   if (opts.json) {
@@ -179,14 +191,14 @@ function printSessions(dir, count) {
     return;
   }
   if (!rows.length) {
-    const empty = opts.search ? "没有匹配的会话" : opts.project ? `项目「${opts.project}」还没有会话` : "还没有任何会话";
+    const empty = opts.search || opts.pinned || opts.withFiles ? "没有匹配的会话" : opts.project ? `项目「${opts.project}」还没有会话` : "还没有任何会话";
     process.stdout.write(`（${empty}）\n`);
     return;
   }
   for (const r of rows) {
     const d = new Date(r.mtime), q = (n) => String(n).padStart(2, "0");
     const when = `${d.getFullYear()}-${q(d.getMonth() + 1)}-${q(d.getDate())} ${q(d.getHours())}:${q(d.getMinutes())}`;
-    process.stdout.write(`${r.id}  ${when}  ${r.from}  ${String(r.turns).padStart(3)} 轮  ${r.title}${r.engine ? dim("  [" + r.engine + "]") : ""}\n`);
+    process.stdout.write(`${line(r.id)}  ${when}  ${r.from}  ${String(r.turns).padStart(3)} 轮  ${line(r.title)}${r.engine ? dim("  [" + line(r.engine) + "]") : ""}\n`);
   }
   process.stdout.write(dim('\n续接：openworkbuddy resume <id> "接着做…"；不给 id 就接最近动过的那个（桌面开的也能接）\n'));
 }
@@ -195,7 +207,7 @@ if (parsed.subcommand === "sessions" || (!parsed.subcommand && opts.list)) {
   const { dataPath } = require("./src/platform/paths");
   const count = words[1] === undefined ? opts.list || 10 : Number(words[1]);
   if (words.length > 2 || !Number.isSafeInteger(count) || count <= 0 || (words[1] !== undefined && !/^\d+$/.test(words[1]))) {
-    process.stderr.write(red("用法：openworkbuddy sessions [正整数] [--search <关键词>] [--project <项目名>] [--json]\n"));
+    process.stderr.write(red("用法：openworkbuddy sessions [正整数] [--search <关键词>] [--project <项目名>] [--pinned] [--with-files] [--ids|--json]\n"));
     process.exit(2);
   }
   if (opts.project) {
@@ -257,7 +269,7 @@ if (parsed.subcommand === "completion") {
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { dataPath, preferData } = require("./src/platform/paths");
+const { dataPath, preferData, seedConfig } = require("./src/platform/paths");
 const readline = require("readline");
 const { spawnSync } = require("child_process");
 const { createLLM } = require("./src/core/model/llm");
@@ -476,8 +488,15 @@ let oneShot = words.join(" ").trim();
 
 // ---------- 配置与运行时（与 server.js 同源） ----------
 const CONFIG_PATH = dataPath("config.json");
-// openworkbuddy doctor 是个例外：它就是用来查「为什么什么都没配好」的，在这儿把它拦下等于
-// 把唯一一根救命稻草也收走。别的命令照旧当场停——没有配置它们干不了活。
+// 装机版命令可能先于桌面服务启动。只补缺失配置，doctor 保持只读。
+if (sub !== "doctor" && process.env.OPENWORKBUDDY_PACKAGED_CLI === "1" && !fs.existsSync(CONFIG_PATH)) {
+  try {
+    if (seedConfig()) store.tighten(CONFIG_PATH, store.SECRET_MODE);
+  } catch (e) {
+    process.stderr.write(red(`无法创建初始配置：${e.message}\n`));
+    process.exit(1);
+  }
+}
 if (!fs.existsSync(CONFIG_PATH) && sub !== "doctor") {
   process.stderr.write(red("找不到 config.json，请先运行一次 npm start 生成，或从 config.example.json 复制。\n"));
   process.stderr.write(dim("不确定是哪儿不对的话，先跑一句 openworkbuddy doctor。\n"));
@@ -2038,10 +2057,9 @@ async function runOnceIn(runtime, text, mode, interactive, shown) {
     if (sess.goal) { printGoalCard(sess.goal); live.event({ type: "goal", goal: sess.goal }); }
   }
   try {
-    // 外层：目标轮。普通模式只走一轮；goal 模式没达标自动再跑，最多 goalKit.MAX_ROUNDS 轮
-    let roundStopped = null;
-   for (let goalRound = 0; ; goalRound++) {
-    roundStopped = null;
+    // 普通消息只走一轮，Goal 继续执行未达标项。
+    let stagnantRounds = 0;
+   for (;;) {
     const r = await runtime.runTask({
       history: sess.history,
       sessionId, // 文件检查点记在这个会话名下，/rewind 才知道哪些是这趟活儿改的
@@ -2049,10 +2067,11 @@ async function runOnceIn(runtime, text, mode, interactive, shown) {
       // 工作目录（往上到 git 根）的 AGENTS.md / CLAUDE.md 先带上——/init 写的就是它，以前命令行一个字都不读。
       // 进行中的目标注进任务上下文：agent 每一轮都对着验收标准干活，不跑偏
       projectContext: [projectMemo.memoContext(getWorkspaceDir()), goalKit.contextFor(sess.goal), cliSurface.promptBlock(), opts.appendSystem].filter(Boolean).join("\n\n") || undefined,
-      maxSteps: opts.maxSteps || undefined, // --max-steps：只管这一次
+      maxSteps: opts.maxSteps ?? undefined, // --max-steps：只管这一次
       profile: runProfile(), // 在项目里写代码走精简那一档，见 src/agent/code-profile.js
       emit: makeEmit(state),
-      mode: modes.agentMode(mode), // goal 在外面那层循环里，agent 只认识 ask/plan/craft
+      mode: modes.agentMode(mode),
+      goalMode: modes.isGoalMode(mode),
       user: owner ? owner.username : undefined, // 记忆按人取，命令行走管理员这本账
       stopSignal: ctrl.signal,
       // 底层 CLI 引擎的线程 id：跟会话存在一起，所以在桌面开的头能在这儿接着跑，反过来也一样
@@ -2078,7 +2097,7 @@ async function runOnceIn(runtime, text, mode, interactive, shown) {
     });
     if (r && r.sessionId) lanes.rememberEngineSession(sess, r.engine || cfgEngine(), r.sessionId);
     if (r && r.finalText) finalText = r.finalText;
-    if (r && r.stopped) roundStopped = r.stopped;
+    const roundStopped = r?.stopped || null;
 
     // 没有进行中的目标 / 用户按了 Ctrl+C → 不验收不加轮
     if (!sess.goal || sess.goal.status !== "active" || ctrl.signal.aborted) break;
@@ -2087,36 +2106,24 @@ async function runOnceIn(runtime, text, mode, interactive, shown) {
     prog(dim("\n对着验收标准验收…\n"));
     // 证据用「这一轮真写过的文件」，不是整个工作目录：命令行的工作目录常常是个大仓库，
     // 整个扫进去等于拿别人早就写好的文件给这一轮打勾
-    await goalKit.verify(goalThink, sess, finalText, (w) => { sess.goal.note = w; }, state.changed);
+    const doneBefore = goalKit.progress(sess.goal).done;
+    await goalKit.verify(goalThink, sess, r?.finalText || "", (w) => { sess.goal.note = w; }, state.changed);
     sess.goal.round = (sess.goal.round || 0) + 1;
     printGoalCard(sess.goal);
     live.event({ type: "goal", goal: sess.goal });
     saveSess();
-    if (sess.goal.status === "done") break;
-    if (!modes.isGoalMode(mode)) break;
-    // 自动补跑用完了。别悄悄不跑——写清楚为什么停、还差几项，要不要接着烧钱交回给用户
-    if (goalRound + 1 >= goalKit.MAX_ROUNDS) {
-      sess.goal.paused = `自动补跑已用满 ${goalKit.MAX_ROUNDS} 轮，还差 ${goalKit.progress(sess.goal).unmet} 项没达成`;
-      prog(yellow(`  暂停：${sess.goal.paused}；想接着冲就再说一句「继续」\n`));
-      live.event({ type: "goal", goal: sess.goal });
-      saveSess();
-      break;
-    }
-    // 单次步数上限是 Goal 的分段边界：核对完进度后，只带未达成项进入下一轮。
-    // 超时、手动停止等其它硬终止继续暂停，避免盲目重跑。
-    const continueStepLimitedGoal = goalKit.canContinueAfterStepLimit({
-      goalMode: modes.isGoalMode(mode), active: sess.goal.status === "active",
-      stopReason: roundStopped, aborted: ctrl.signal.aborted,
-    });
-    if (roundStopped && !continueStepLimitedGoal) {
-      sess.goal.paused = `这轮任务被强制收尾（${roundStopped}），暂停自动补跑`;
+    if (sess.goal.status === "done" || !modes.isGoalMode(mode) || ctrl.signal.aborted) break;
+    const round = goalKit.assessRound(sess.goal, roundStopped, doneBefore, stagnantRounds);
+    stagnantRounds = round.stagnantRounds;
+    sess.goal.paused = round.paused;
+    if (sess.goal.paused) {
       prog(yellow(`  暂停：${sess.goal.paused}；解决后说一句「继续」接着冲\n`));
       live.event({ type: "goal", goal: sess.goal });
       saveSess();
       break;
     }
-    const fb = goalKit.feedbackFor(sess.goal) + (continueStepLimitedGoal
-      ? `\n\n【目标续跑】上一轮用完了单次步数预算；已核对完成项，只继续补上面列出的未达标项。`
+    const fb = goalKit.feedbackFor(sess.goal) + (round.reachedLimit
+      ? `\n\n【目标续跑】上一轮触及分段上限（${roundStopped}），从已有进度继续。`
       : "");
     sess.history.push({ role: "user", content: fb });
     prog(dim(`\n  » 第 ${sess.goal.round + 1} 轮：只补没达成的那几项\n`));
@@ -2418,7 +2425,11 @@ function splitFiles(text) {
     process.stderr.write(dim(`把要问的话也写上：openworkbuddy -f 图.png "这张图里写了什么"\n`));
     process.exit(2);
   }
-  if (!oneShot && !flow && !process.stdin.isTTY) { console.log(cliArgs.helpText()); process.exit(1); }
+  if (!oneShot && !flow && !process.stdin.isTTY) {
+    if (process.platform === "win32") process.stderr.write("交互模式需要可输入的终端。请在已打开的 PowerShell 或命令提示符中运行 openworkbuddy。\n");
+    console.log(cliArgs.helpText());
+    process.exit(1);
+  }
   const attachNames = bringIn(wanted);
   if (attachNames.length) prog(dim(`  带上了 ${attachNames.join("、")}\n`));
 

@@ -95,6 +95,7 @@ function createShellBridge({ electron, getWin, pet, registerShortcuts, relaunch,
       electron.clipboard.writeBuffer(String(a.format), buf);
       return true;
     },
+    "session.githubProxy": () => electron.session.defaultSession.resolveProxy("https://github.com/"),
     // 口径跟 server.js /api/cache/clear 在主进程里那三步一样：Cookie、localStorage 不动
     "session.clearCaches": async () => {
       const ses = electron.session.defaultSession;

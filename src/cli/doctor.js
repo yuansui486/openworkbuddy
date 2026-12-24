@@ -23,6 +23,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const net = require("net");
+const { nodeSupported, NODE_REQUIREMENT, NODE_FIX } = require("../platform/boot-check");
 
 const LEVELS = { ok: 0, warn: 1, bad: 2 };
 
@@ -33,15 +34,12 @@ function item(name, level, detail, fix) {
 
 // ── 判词：纯函数，事实进，人话出 ────────────────────────────────────────
 
-/** Node 版本。跟 boot-check / install.sh / package.json engines 共用同一个下限 */
-function verdictNode(nodeVersion, minMajor) {
+/** 用启动闸门的判据，不重复维护 Node 支持范围。 */
+function verdictNode(nodeVersion) {
   const raw = String(nodeVersion || "").replace(/^v/, "");
-  const major = parseInt(raw.split(".")[0], 10);
-  if (!major) return item("Node 版本", "warn", `认不出版本号（${nodeVersion}）`, `要 ${minMajor} 以上，跑 node -v 自己核一下。`);
-  if (major < minMajor) {
-    return item("Node 版本", "bad", `v${raw}，太老了`,
-      `要 ${minMajor} 以上。nodejs.org 下 LTS 版覆盖装；用 nvm 的话 nvm install 20 && nvm use 20。`);
-  }
+  const supported = nodeSupported(raw);
+  if (supported === null) return item("Node 版本", "warn", `认不出版本号（${nodeVersion}）`, `需要 ${NODE_REQUIREMENT}，请运行 node -v 核对。`);
+  if (!supported) return item("Node 版本", "bad", `v${raw} 不受支持，需要 ${NODE_REQUIREMENT}。`, NODE_FIX);
   return item("Node 版本", "ok", `v${raw}`);
 }
 
@@ -53,7 +51,7 @@ function verdictDeps(missing, packaged) {
       "到 GitHub Releases 重新下载最新版覆盖安装。");
   }
   return item("依赖", "bad", `少了 ${missing.join("、")}`,
-    "在项目目录里跑一次 npm install。国内网络慢：npm install --registry=https://registry.npmmirror.com");
+    "在项目目录里跑一次 npm ci。国内网络慢：npm ci --registry=https://registry.npmmirror.com");
 }
 
 /**
@@ -422,7 +420,7 @@ async function probeTools(which, platform, run) {
 async function gather(deps) {
   const { paths, config, engines, workspaceDir, bootCheck } = deps;
   const items = [];
-  items.push(verdictNode(process.versions.node, bootCheck.MIN_NODE));
+  items.push(verdictNode(process.versions.node));
   items.push(verdictDeps(bootCheck.findMissing(paths.APP_DIR, bootCheck.readDeps(paths.APP_DIR)), paths.isPackaged()));
   items.push(verdictDataDir({ ...probeWritable(paths.DATA_DIR), viaEnv: !!process.env.OPENWORKBUDDY_HOME }));
 

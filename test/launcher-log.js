@@ -129,6 +129,37 @@ if (process.platform !== "darwin") {
   const genBlock = rotateBlock(gen);
   eq(genBlock, block, "★生成出来的轮转段跟脚本里写的一字不差★ bash 展开没动它");
   if (genBlock) behave(genBlock, "生成的入口");
+
+  // 模拟 npm ci 后只有依赖、尚未下载 Electron 二进制的全新检出。下载器替身不联网。
+  const repo = path.join(TMP, "Aijentra's Work");
+  const bin = path.join(repo, "node_modules", ".bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(path.join(repo, "scripts"));
+  const script = path.join(repo, "scripts", "make-mac-app.sh");
+  fs.copyFileSync(SCRIPT, script);
+  for (const name of ["build", "src", "skills", "package.json", "electron-builder.config.js"]) {
+    fs.symlinkSync(path.join(SCRIPT, "..", "..", name), path.join(repo, name));
+  }
+  fs.writeFileSync(path.join(bin, "install-electron"), `#!/bin/sh
+set -eu
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+dest="$root/node_modules/electron/dist"
+mkdir -p "$dest"
+cp -R "$OWB_FIXTURE_APP" "$dest/"
+printf '%s\\n' download >> "$root/downloads"
+`, { mode: 0o755 });
+  const freshOut = path.join(repo, "Applications", "OpenWorkBuddy.app");
+  const runFresh = () => execFileSync("bash", [script], {
+    env: { ...process.env, OWB_ELECTRON_APP: "", OWB_FIXTURE_APP: src, OWB_APP_OUT: freshOut, OWB_SKIP_CODESIGN: "1" },
+    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000,
+  });
+  try {
+    ok(/已生成/.test(runFresh()), "首次创建开发壳时先安装桌面二进制，支持路径中的空格和单引号");
+    ok(/已生成/.test(runFresh()), "已有桌面二进制时仍可重建开发壳");
+    eq(fs.readFileSync(path.join(repo, "downloads"), "utf8"), "download\n", "桌面二进制只准备一次");
+  } catch (e) {
+    ok(false, "全新检出的桌面开发壳可生成", String(e.stdout || "") + String(e.stderr || e.message));
+  }
 }
 
 fs.rmSync(TMP, { recursive: true, force: true });

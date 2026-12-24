@@ -20,11 +20,15 @@
 const path = require("path");
 const { rootPath } = require("../platform/root");
 const { dataPath } = require("../platform/paths");
+const { mode } = require("../platform/electron-bridge");
 const sprites = require("./pet-sprites");
 const fs = require("fs");
 
 let electron = null;
-try { electron = require("electron"); } catch {} // 纯 node 跑 server.js 时整个模块降级成空壳
+// 从 npm 加载 electron 可能当场下载桌面二进制；纯服务和桌面子进程都不负责创建宠物窗。
+if (mode() === "inproc") {
+  try { electron = require("electron"); } catch {}
+}
 
 const PET_W = 168;
 const PET_H = 196;

@@ -13,7 +13,7 @@
 一台干净的 VPS（Ubuntu / Debian / 任何能跑 Docker 的），装好 Docker 之后：
 
 ```bash
-git clone https://github.com/CatCatUncle/openworkbuddy.git && cd openworkbuddy
+git clone https://github.com/CatCatUncle/AijentraWork.git && cd AijentraWork
 bash deploy.sh
 ```
 
@@ -92,7 +92,7 @@ openworkbuddy-data/
 ```bash
 # 1) 代码和 Node
 sudo mkdir -p /opt/openworkbuddy && cd /opt/openworkbuddy
-git clone https://github.com/CatCatUncle/openworkbuddy.git .
+git clone https://github.com/CatCatUncle/AijentraWork.git .
 npm ci --omit=dev
 
 # 2) 一个专门的系统用户。别用 root 跑——这个 agent 手里有 run_shell

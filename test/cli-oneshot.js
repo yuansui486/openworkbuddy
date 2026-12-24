@@ -297,6 +297,9 @@ async function run() {
       seedSession(dir, "s_old", 1400000000, "较旧会话");
       const file = path.join(dir, "s_old.json");
       const old = readSess(file);
+      old.pinned_at = 1;
+      old.title = "较旧\n会话\x1b[2J";
+      old.transcript.push({ type: "assistant", events: [{ type: "files", files: [{ name: "report.xlsx" }] }] });
       old.transcript[0].text = "待核对的销售数据 FixtureXYZ";
       fs.writeFileSync(file + ".bak", JSON.stringify(old));
       fs.writeFileSync(file, "{invalid");
@@ -306,6 +309,15 @@ async function run() {
       const found = await env.run(["--list", "1", "--search", "fixturexyz", "--json"], options);
       const complete = await env.run(["completion", "bash"], options);
       const invalid = await env.run(["sessions", "0"], options);
+      const ids = await env.run(["sessions", "1", "--pinned", "--with-files", "--search", "xlsx", "--ids"], options);
+      const none = await env.run(["--list", "--with-files", "--search", "较新", "--ids"], options);
+      const plain = await env.run(["sessions", "--pinned"], options);
+      const clash = await env.run(["sessions", "--ids", "--json"], options);
+      const misuse = await env.run(["--ids", "test"], options);
+      ok(ids.code === 0 && ids.out === "s_old\n" && !heavyOf(ids).length && none.code === 0 && none.out === "",
+        "筛选后再截断，文件名可搜；ID 输出无多余提示", [ids.out, none.out]);
+      ok(plain.out.includes("较旧 会话") && !plain.out.includes("cli_newer") && !plain.out.includes("\x1b[2J"), "纯文本不解释标题里的控制符");
+      ok(clash.code === 2 && misuse.code === 2 && !heavyOf(misuse).length, "输出格式冲突与参数误用均提前报错");
       ok(listed.code === 0 && jsonLines(listed.out).map(row => row.id).join() === "cli_newer" &&
         found.code === 0 && jsonLines(found.out).map(row => row.id).join() === "s_old" && !found.out.includes("FixtureXYZ"),
       "未初始化模型也可搜索会话，先匹配再按条数截断，输出只含会话概况", found.err);

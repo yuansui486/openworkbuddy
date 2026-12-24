@@ -31,7 +31,7 @@
 .evaluation-card{padding:30px;border:1px solid var(--line);border-radius:var(--radius);background:var(--white)}
 .evaluation-purpose{border:0;padding:0;margin:0 0 28px;min-width:0}
 .evaluation-purpose legend{font-size:15px;font-weight:600;margin-bottom:13px;padding:0}
-.evaluation-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.evaluation-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:10px}
 .evaluation-options label{display:flex;align-items:flex-start;gap:9px;border:1px solid var(--line);border-radius:10px;padding:15px 12px;cursor:pointer}
 .evaluation-options label:has(input:checked){background:#f0f5e7;border-color:#88a061}
 .evaluation-options input{margin:4px 0 0;accent-color:var(--green);flex-shrink:0}
@@ -58,3 +58,20 @@
 .evaluation-license{max-width:1040px;padding-bottom:60px;font-size:12px}
 .evaluation-license a{text-decoration:underline;text-underline-offset:3px}
 @media(max-width:760px){.evaluation-hero{padding-top:35px}.evaluation-hero .lead{font-size:14px}.evaluation-layout{grid-template-columns:1fr;gap:26px;padding-top:10px}.evaluation-intro h2{font-size:27px}.evaluation-process{display:none}.evaluation-selfserve{margin-top:20px;padding-top:18px}.evaluation-card{padding:22px 18px}.evaluation-options label{padding:12px 10px}.evaluation-options b{font-size:12px}.evaluation-options small{font-size:10px}.evaluation-license{padding-bottom:35px}.hero .hero-star{font-size:11px}.hero .hero-paths{font-size:11px;line-height:1.8}}
+
+/* Keep evidence tables and file names legible on narrow screens. */
+.prose :is(th,td,code,a){overflow-wrap:anywhere}
+.prose caption{text-align:left;color:var(--ink);font-weight:600;margin-bottom:10px}
+.doc-hero .update a{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:560px){.prose :is(th,td){padding:10px 6px}.prose pre{padding:15px}.prose table{font-size:13px}.doc-hero h1{overflow-wrap:anywhere}}
+
+/* Keep the two-word product name and the download controls intact at narrow widths. */
+.hero h1 em{display:inline-block;white-space:nowrap}
+.hero .lead{text-wrap:pretty}
+@media(max-width:540px){
+  .hero h1 em{display:block;width:max-content;margin:auto}
+  .hero .actions .btn{padding:12px;font-size:13px}
+  .hero .lead br{display:block}
+  .hero .lead strong{display:block;margin-bottom:6px}
+  .hero .lead strong+br{display:none}
+}

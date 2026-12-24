@@ -302,6 +302,7 @@ function parentMain() {
       clipboard: { writeBuffer: (fmt, buf) => rec("clip", { fmt, isBuf: Buffer.isBuffer(buf), text: Buffer.isBuffer(buf) ? buf.toString("utf8") : null }) },
       session: {
         defaultSession: {
+          resolveProxy: async (url) => url === "https://github.com/" ? "PROXY 127.0.0.1:8080" : "DIRECT",
           clearCache: async () => rec("clearCache", true),
           clearCodeCaches: async (o) => rec("clearCodeCaches", o),
           clearStorageData: async (o) => rec("clearStorageData", o),
@@ -599,6 +600,8 @@ function parentMain() {
     r = await K.v("raw", { op: "clipboard.writeBuffer", args: { format: "x", data: null } });
     ok(!r.ok && /剪贴板数据是空的/.test(r.error.message) && since(m0, "clip").length === 1, "★反向对照★ 数据是空的：报错，不往剪贴板写一个空东西", r);
     m0 = mark();
+    r = await K.v("raw", { op: "session.githubProxy" });
+    ok(r.ok && r.value === "PROXY 127.0.0.1:8080", "装技能：服务进程取得 GitHub 的系统代理", r);
     r = await K.v("raw", { op: "session.clearCaches" });
     ok(r.ok && since(m0, "clearCache").length === 1 && since(m0, "clearCodeCaches").length === 1
       && JSON.stringify(since(m0, "clearStorageData")[0]) === JSON.stringify({ storages: ["shadercache", "cachestorage"] }),

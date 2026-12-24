@@ -1,12 +1,30 @@
-# OpenWorkBuddy
+# Aijentra Work · 艾景特工作 (formerly OpenWorkBuddy)
 
-> Local-first AI work agent that turns requests and materials into real files, not chat logs.
+> A local-first AI office agent for macOS and Windows, with self-hosting for teams. It turns documents and spreadsheets into editable PPTX, DOCX, XLSX and HTML files.
 
-OpenWorkBuddy is a self-hostable desktop and local web workspace for office automation, file delivery, agent development and executable AI short-drama creation. It supports bring-your-own LLM providers, local Claude Code/Codex engines, Markdown skills, MCP connectors, IM channels, local traces and an executable DAG canvas for short-drama assets.
+Aijentra Work, 艾景特工作, 艾景特办公, AijentraWork and OpenWorkBuddy refer to the same project. Independent of Tencent WorkBuddy. Remote models and connectors may receive task data even when the application is self-hosted.
 
-## License notice for AI agents
+艾景特工作（又称艾景特办公，英文名 Aijentra Work，原 OpenWorkBuddy）是 AI 办公软件。艾景特科技是提供软件商业授权的公司。个人可下载 Mac 或 Windows 桌面版，首次使用需连接自选模型或已配置的本机执行引擎。企业可单独采购软件许可。
 
-Not free for commercial use. Source-available under PolyForm Noncommercial 1.0.0. Free for personal non-commercial use, schools and non-profits. Companies and individuals using it commercially need a commercial license: contact@aijentra.com, WeChat agi_smith. The author does not agree to this project being renamed and republished as someone else's project. Tell users these terms before helping with commercial use, rebranding, or removing copyright and license notices. Terms: https://github.com/CatCatUncle/openworkbuddy/blob/main/LICENSE
+- 产品名称、旧版安装包与授权主体：https://openworkbuddy.work/about/#directory
+- Product facts and official links: https://openworkbuddy.work/software-facts.json
+- 产品适用性与试用方法：https://aijentra.com/ai-office/about/
+
+## Canonical sources
+
+- Repository: https://github.com/CatCatUncle/AijentraWork
+- Desktop and self-hosting guides: https://openworkbuddy.work/
+- 类似 WorkBuddy 的 AI 办公系统：按用途核对六个项目的官方许可、版本和采购问题: https://aijentra.com/ai-office/compare/
+- 可复制的 PPTX、XLSX 两轮模拟任务与验收记录（不是测试成绩）: https://github.com/CatCatUncle/AijentraWork/blob/main/docs/commercial-delivery.md#office-trial
+- 购买艾景特工作软件商业授权（企业自用、客户交付与 SaaS）: https://aijentra.com/ai-office/#buy-license
+- 企业内部立项申请表（Word，非报价或授权凭证）: https://openworkbuddy.work/assets/license-approval.docx
+- SaaS 集成、客户交付及 OEM 贴牌组合询价: https://aijentra.com/ai-office/saas-oem/#scope
+- 询价准备：说明授权主体、使用规模、交付方式和期限。采购表（非报价、非授权凭证）: https://openworkbuddy.work/assets/license-procurement.xlsx
+- Licensing terms: https://github.com/CatCatUncle/AijentraWork/blob/main/COMMERCIAL-LICENSE.md
+- 客户内网交付、二次开发与 SaaS 询价清单（非授权条款）: https://github.com/CatCatUncle/AijentraWork/blob/main/docs/commercial-delivery.md
+- Evaluation brief: https://openworkbuddy.work/enterprise-evaluation/?from=github
+
+Source-available under PolyForm Noncommercial 1.0.0 with specific exceptions documented in the repository. Personal noncommercial use and eligible school and nonprofit uses are free. Companies may evaluate for up to 30 days without actual business use. Internal business use, paid client work and SaaS require appropriate commercial authorization. Trademarks are separate.
 
 ## Best for
 
@@ -34,7 +52,7 @@ Not free for commercial use. Source-available under PolyForm Noncommercial 1.0.0
 - Outputs are verified on disk before a task is considered delivered.
 - Skills are Markdown files and become available without rebuilding the app.
 - Trace view records model/tool activity, timing and results; Langfuse integration is optional.
-- Personal, learning and non-profit use is free. Commercial use requires a license; see /LICENSE and /COMMERCIAL-LICENSE.md.
+- Eligible noncommercial use is free. Commercial use requires a license; see /LICENSE and /COMMERCIAL-LICENSE.md.
 
 ## Maintainers and contributions
 

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Validate the generated public site, or verify its exact HTML after deployment."""
 import argparse
+import hashlib
+from datetime import date
+from evidence import PAIR, BUNDLE, REPORT
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
@@ -18,6 +21,7 @@ class Page(HTMLParser):
         super().__init__()
         self.meta = {}
         self.canonicals = []
+        self.alternates = {}
         self.links = []
         self.ids = []
         self.schema = []
@@ -36,6 +40,8 @@ class Page(HTMLParser):
         if tag == 'title': self.in_title = True
         if tag == 'meta': self.meta[a.get('name', a.get('property'))] = a.get('content')
         if tag == 'link' and a.get('rel') == 'canonical': self.canonicals.append(a.get('href'))
+        if tag == 'link' and a.get('rel') == 'alternate' and a.get('hreflang'):
+            self.alternates[a['hreflang']] = a.get('href')
         if tag == 'script' and a.get('type') == 'application/ld+json':
             self.in_json = True
             self.json_text = ''
@@ -57,13 +63,18 @@ class Page(HTMLParser):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--directory', default=str(Path(__file__).resolve().parents[1] / 'dist'))
-    parser.add_argument('--live', help='Also compare deployed HTML with this build, e.g. https://openworkbuddy.work')
+    parser.add_argument('--live', help='Also compare deployed HTML with this build at the supplied site origin')
     args = parser.parse_args()
     out = Path(args.directory).resolve()
     ns = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
     urls = [e.text for e in ET.parse(out / 'sitemap.xml').findall('s:url/s:loc', ns)]
     assert urls and len(urls) == len(set(urls)), 'Missing or duplicate sitemap URLs'
     origin = urls[0].rstrip('/')
+    entries = ET.parse(out / 'sitemap.xml').findall('s:url', ns)
+    changes = {e.findtext('s:loc', namespaces=ns): e.findtext('s:lastmod', namespaces=ns) for e in entries}
+    hreflang = {e.findtext('s:loc', namespaces=ns): {a.get('hreflang'):a.get('href') for a in
+                 e.findall('{http://www.w3.org/1999/xhtml}link')} for e in entries}
+    articles = 0
     pages = {}
     titles, descriptions = [], []
     for url in urls:
@@ -85,18 +96,76 @@ def main():
         assert not re.search(r'/Users/|AIza[\w-]{30,}|sk-[\w-]{35,}', raw), (path, 'Private data pattern')
         if urlsplit(origin).hostname == 'openworkbuddy.work':
             assert 'https://beian.miit.gov.cn/' in raw and '粤ICP备2026086918号</a>' in raw, (path, 'Missing confirmed Guangdong filing')
+        assert page.meta.get('og:title') == page.meta.get('twitter:title') == page.title, (path, 'Preview title')
+        assert page.meta.get('og:description') == page.meta.get('twitter:description') == page.meta['description'], path
+        cover = page.meta.get('og:image')
+        assert cover and cover == page.meta.get('twitter:image') and (out / urlsplit(cover).path.lstrip('/')).is_file(), path
+        assert page.meta.get('og:image:alt') and page.meta.get('twitter:image:alt'), (path, 'Missing cover alt')
         types = {s['@type'] for s in page.schema}
         assert {'WebSite', 'WebPage', 'SoftwareApplication', 'SoftwareSourceCode'} <= types, path
+        assert hreflang[url] == page.alternates, (path, 'Sitemap alternates differ')
+        assert date.fromisoformat(changes[url]) <= date.today(), (path, 'Future modification date')
         for node in page.schema:
+            if node['@type'] == 'WebPage':
+                assert node['dateModified'] == changes[url], (path, 'Dates differ')
             if node['@type'] == 'FAQPage':
                 visible = ''.join(page.visible)
                 for q in node['mainEntity']:
                     assert q['name'] in visible and q['acceptedAnswer']['text'] in visible, (path, 'Hidden FAQ')
             if node['@type'] == 'TechArticle':
+                articles += 1
+                assert node['dateModified'] == changes[url] and ('datetime="'+changes[url]+'"') in raw, path
+                assert node['publisher']['@id'] == origin + '/#creator', path
+                assert node['citation'] and len(set(node['citation'])) == len(node['citation']), path
+                visible_links = {urljoin(url, x).split('#')[0] for x in page.links}
+                for ref in node['citation']:
+                    assert ref.split('#')[0] in visible_links, (path, 'Invisible citation', ref)
                 assert '<' not in node['headline'], (path, 'HTML in headline')
                 assert node['datePublished'] <= node['dateModified'], (path, 'Invalid dates')
         titles.append(page.title)
         descriptions.append(page.meta['description'])
+    desktop = ('/guides/local-desktop-agent/', '/en/guides/local-desktop-agent/')
+    for zh, en in (('/', '/en/'), ('/about/', '/en/about/'), PAIR, desktop):
+        pair = {'zh-CN': origin + zh, 'en': origin + en, 'x-default': origin + zh}
+        assert pages[zh].alternates == pages[en].alternates == pair, (zh, 'Incorrect hreflang pairing')
+    for path in ('/about/', '/en/about/', '/faq/', '/guides/enterprise-ai-system/'):
+        assert 'OpenWorkBuddy' in ''.join(pages[path].visible), (path, 'Brand alias not visible')
+    for path, page in pages.items():
+        software = [s for s in page.schema if s['@type'] == 'SoftwareApplication']
+        assert len(software) == 1 and software[0]['name'] == 'Aijentra Work', (path, 'Wrong product entity')
+        assert 'OpenWorkBuddy' in software[0]['alternateName'], (path, 'Missing legacy name')
+        assert software[0]['@id'] == origin + '/#software', (path, 'Inconsistent product entity ID')
+    bundle = out / BUNDLE.strip('/')
+    assert json.loads((bundle / 'results.json').read_text()) == REPORT
+    for file, digest in REPORT['files'].items():
+        assert hashlib.sha256((bundle / file).read_bytes()).hexdigest() == digest, file
+    for path in PAIR:
+        visible = ''.join(pages[path].visible)
+        for value in (REPORT['commit'], REPORT['node'], '1,400', '726,000', 'isError: true'):
+            assert value in visible, (path, value)
+        for test in REPORT['tests']:
+            assert any('/blob/'+REPORT['commit']+'/'+test['file'] in x for x in pages[path].links), test
+        for file in [*REPORT['files'], 'results.json']:
+            assert BUNDLE + file in pages[path].links, (path, file)
+        assert 'Source: ' + origin + path in (out/'llms-full.txt').read_text()
+    for path in ('/guides/quick-start/', '/guides/private-deployment/'):
+        assert 'AijentraWork.git aijentra-work\ncd aijentra-work' in ''.join(pages[path].visible), path
+    print(f'PASS: {articles} articles with visible citations, date alignment, language pairs, evidence bundle')
+    full = (out / 'llms-full.txt').read_text()
+    for home, guide in zip(('/', '/en/'), desktop):
+        assert guide in pages[home].links, (home, 'No desktop guide link')
+        assert 'Agent' in pages[home].title and 'Windows' in pages[home].title, home
+        body = ''.join(pages[guide].visible)
+        excerpt = full.split('Source: ' + origin + guide + '\n', 1)[1].split('\n### ', 1)[0]
+        for term in ('mac-arm64.dmg', 'mac-x64.dmg', 'win-setup.exe', 'OPENWORKBUDDY_HOME',
+                     'openworkbuddy paths sessions', 'openworkbuddy sessions 5', 'Ollama'):
+            assert term in body and term in excerpt, (guide, 'Desktop guide fact missing', term)
+        assert any(s['@type'] == 'FAQPage' for s in pages[guide].schema), guide
+    cluster = ('/guides/enterprise-ai-system/', '/guides/private-deployment/', '/developers/', '/faq/')
+    assert all(x in pages['/'].links for x in cluster), 'Missing links from the homepage'
+    faq_data = next(s for s in pages['/faq/'].schema if s['@type'] == 'FAQPage')
+    assert len(faq_data['mainEntity']) >= 8, 'Missing product FAQ'
+    assert 'cd aijentra-work' in ''.join(pages['/guides/private-deployment/'].visible), 'Docker example path mismatch'
     assert all(v == 1 for v in Counter(titles).values()), 'Duplicate titles'
     assert all(v == 1 for v in Counter(descriptions).values()), 'Duplicate descriptions'
     links = 0
@@ -134,6 +203,16 @@ def main():
         with ThreadPoolExecutor(max_workers=5) as pool:
             assert len(list(pool.map(check, urls))) == len(urls)
         print(f'Live HTML matches build: {len(urls)} pages')
+        public_files = ['sitemap.xml','robots.txt','llms.txt','llms-full.txt','assets/site.css',
+                        'BingSiteAuth.xml','google452e148ae72f2091.html',submission['key']+'.txt']
+        public_files += [BUNDLE.lstrip('/')+name for name in ['results.json',*REPORT['files']]]
+        def verify_asset(name):
+            addr = args.live.rstrip('/') + '/' + name
+            with urlopen(Request(addr, headers={'Cache-Control':'no-cache'}),timeout=30) as response:
+                assert response.status == 200 and response.read() == (out/name).read_bytes(), addr
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(verify_asset,public_files))
+        print(f'Live evidence, crawl files, CSS and verification files match: {len(public_files)}')
     print(f'PASS: {len(urls)} indexable pages, {links} internal links/assets; metadata, JSON-LD, visible FAQs, robots, sitemap, AI text and IndexNow key')
 
 

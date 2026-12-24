@@ -161,6 +161,9 @@ ok(/"\$\{OPENWORKBUDDY_BIND:-127\.0\.0\.1\}/.test(COMPOSE), "端口默认只绑 
 
 // Dockerfile 里不许留 VOLUME：留了每次重建容器都多一个匿名卷，攒着占磁盘
 const DF = read("Dockerfile");
+const nodeImageMajor = (text) => /^FROM node:(\d+)-bookworm-slim\s*$/m.exec(text)?.[1];
+ok(nodeImageMajor(DF) === "22", "Docker 基础镜像走 CI 同一条受支持的 Node 22 发行线");
+ok(nodeImageMajor(DF.replace("node:22-", "node:20-")) !== "22", "反向对照：退回 Node 20 会被拦下");
 ok(!/^VOLUME/m.test(DF), "Dockerfile 里没有 VOLUME 声明（否则每次 recreate 都掉一个匿名卷）");
 ok(/OPENWORKBUDDY_HOME=\/data/.test(DF), "Dockerfile 也设了 OPENWORKBUDDY_HOME（不用 compose、光 docker run 也对）");
 ok(/COPY package\*\.json \.\/[\s\S]*RUN npm (ci|install)[\s\S]*COPY \. \./.test(DF),
@@ -178,6 +181,55 @@ ok(fs.existsSync(path.join(ROOT, "deploy.sh")), "deploy.sh 存在");
 const SH = read("deploy.sh"); // 这份要保留注释：下面几条断言就是在查注释里有没有硬编码的密钥
 ok((fs.statSync(path.join(ROOT, "deploy.sh")).mode & 0o111) !== 0, "deploy.sh 有可执行位");
 ok(spawnSync("bash", ["-n", path.join(ROOT, "deploy.sh")]).status === 0, "bash -n 通过");
+
+// 源码安装只支持 macOS/Linux。假 node/npm/git 验证脚本边界，不下载、不启动真实服务。
+if (process.platform !== "win32") {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "owb-install-"));
+  try {
+    const bin = path.join(temp, "bin");
+    const checkout = path.join(temp, "Aijentra Work");
+    fs.mkdirSync(bin);
+    fs.mkdirSync(checkout);
+    fs.writeFileSync(path.join(checkout, "package.json"), read("package.json"));
+    fs.writeFileSync(path.join(checkout, "config.example.json"), '{"fixture":true}\n');
+    for (const [name, body] of Object.entries({
+      node: 'printf "%s\\n" "$OWB_MOCK_NODE"',
+      npm: 'printf "%s\\n" "$*" > .npm-argv; exit "$OWB_MOCK_NPM_CODE"',
+      git: 'echo "UNEXPECTED git"; exit 99',
+      pnpm: 'echo "UNEXPECTED pnpm"; exit 99',
+    })) fs.writeFileSync(path.join(bin, name), "#!/bin/sh\n" + body + "\n", { mode: 0o755 });
+    const install = (version, cwd = checkout, code = 0) => spawnSync("bash", [path.join(ROOT, "install.sh")], {
+      cwd, encoding: "utf8", timeout: 5000,
+      env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH, OPENWORKBUDDY_AUTOSTART: "0",
+        OPENWORKBUDDY_DIR: path.join(temp, "never-create"), OWB_MOCK_NODE: version, OWB_MOCK_NPM_CODE: String(code) },
+    });
+    const boot = require(mod("boot-check"));
+    for (const version of ["20.20.0", "22.12.99", "23.99.0"]) {
+      const run = install(version, temp);
+      ok(boot.nodeSupported(version) === false && run.status === 1 && run.stderr.includes(version) && !run.stdout.includes("UNEXPECTED"),
+        `安装器拒绝 v${version} 后没有尝试取代码`, { status: run.status, stdout: run.stdout, stderr: run.stderr });
+    }
+    const configPath = path.join(checkout, "config.json");
+    const first = install("22.13.0");
+    ok(first.status === 0 && fs.existsSync(configPath) && fs.readFileSync(configPath, "utf8") === '{"fixture":true}\n',
+      "v22.13.0 干净目录能安装并生成配置", first.stderr);
+    const npmArgs = path.join(checkout, ".npm-argv");
+    ok(fs.existsSync(npmArgs) && fs.readFileSync(npmArgs, "utf8") === "ci --include=dev\n",
+      "即使有 pnpm 也只用 npm ci，且包含桌面依赖");
+    const printed = first.stdout.match(/^\s*(cd .+) && npm start$/m)?.[1];
+    const pwd = printed && spawnSync("bash", ["-c", printed + " && pwd -P"], { encoding: "utf8", timeout: 5000 });
+    ok(pwd && pwd.status === 0 && pwd.stdout.trim() === fs.realpathSync(checkout),
+      "用户复制打印出来的命令，可以进入含空格的目录");
+    fs.writeFileSync(configPath, '{"keep":true}\n');
+    ok(install("24.0.0").status === 0 && fs.readFileSync(configPath, "utf8") === '{"keep":true}\n',
+      "v24.0.0 重装保留已有配置");
+    const failed = install("24.0.0", checkout, 52);
+    ok(failed.status === 1 && /依赖安装失败/.test(failed.stderr) && !/装完了/.test(failed.stdout),
+      "npm 失败时不提示已安装");
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+}
 
 // 空数组展开：macOS 自带的是 bash 3.2，"${A[@]}" 在 set -u 下会报 unbound variable
 ok(!/(^|[^+])"\$\{PROFILE\[@\]\}"/.test(SH), "没有 \"${PROFILE[@]}\" 裸写法（macOS 的 bash 3.2 + set -u 会当场炸）");

@@ -1,0 +1,62 @@
+{
+  "project": "Aijentra Work",
+  "commit": "d23915e8ff337c8cf40358a6aed6a070beab08c8",
+  "packageVersion": "0.22.0",
+  "date": "2026-12-12",
+  "node": "v25.4.0",
+  "platform": "macOS arm64",
+  "dependencies": "Existing local node_modules, copied into a clean source worktree; not a fresh install.",
+  "scope": "Selected local checks with synthetic data. No LLM benchmark, production deployment or customer data.",
+  "tests": [
+    {
+      "file": "test/office-tools.js",
+      "sha256": "09e17d7c44bf71ea877ee3fb44f8758aafcf954cf24e0f13dcf477d236861dad",
+      "passed": 399,
+      "summary": "全部通过：399 过 / 0 挂"
+    },
+    {
+      "file": "test/mcp-policy.js",
+      "sha256": "f8e94cf4c8dcf6d919bd5b9109beeb6ccf4e8da826567cd28e4dc6ef93b39f7b",
+      "passed": 8,
+      "summary": "MCP policy/import: 8 checks passed"
+    },
+    {
+      "file": "test/deploy.js",
+      "sha256": "5c3918d4316c28c0f58c3b5ea82ee0a6265bd67c0471f793041d71722d174cfd",
+      "passed": 152,
+      "summary": "✅ Docker 部署：152 项通过（静态部分；真 build 用 --build）"
+    }
+  ],
+  "files": {
+    "sample.xlsx": "b6fec8443373129a7255e8a9b71b9ef631b5ac45e8eab0ae41ab72b8fcd24d8e",
+    "check.cjs.txt": "abc98d66ff3879519250a24f14c8319444f3756bfb064c791efde03d1f3a6ad2"
+  },
+  "read_document": [
+    {
+      "input": {
+        "path": "sample.xlsx",
+        "sheet": "明细",
+        "from": 3,
+        "to": 6
+      },
+      "isError": false,
+      "content": "《sample.xlsx》Excel，共 2 张工作表\n\n## 工作表「明细」　共 121 行 × 3 列\n（本次只给第 3-6 行）\n2026-01-03\t200\t第2笔\n2026-01-04\t300\t第3笔\n2026-01-05\t400\t第4笔\n2026-01-06\t500\t第5笔\n"
+    },
+    {
+      "input": {
+        "path": "sample.xlsx",
+        "sheet": "汇总"
+      },
+      "isError": false,
+      "content": "《sample.xlsx》Excel，共 2 张工作表\n\n## 工作表「汇总」　共 1 行 × 2 列\n合计\t726000\n"
+    },
+    {
+      "input": {
+        "path": "sample.xlsx",
+        "sheet": "不存在的表"
+      },
+      "isError": true,
+      "content": "读不了 sample.xlsx：没有名为「不存在的表」的工作表。这份表里有：1.明细、2.汇总"
+    }
+  ]
+}

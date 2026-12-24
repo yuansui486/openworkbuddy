@@ -19,7 +19,7 @@
  * 它自己用最老的语法写（var + 字符串拼接，不用 ?. 和 ??）：闸门自己解析不了，等于没装闸门。
  * 有条边界得说清楚：Node 老到连 `?.` 都不认（v13 及以下）时，server.js 这个文件本身
  * 在**解析**阶段就 SyntaxError 了，闸门根本没机会执行。那一段靠 package.json 的 engines
- * 字段（npm install 时就会拦）和 install.sh 的版本检查挡，不归这里管。
+ * 字段（npm 会给出版本提示）和 install.sh 的版本检查处理，不归这里管。
  */
 
 var fs = require("fs");
@@ -27,42 +27,42 @@ var path = require("path");
 // 仓库根只认 root.js 这一处锚点（它也是零依赖、老写法，挂在闸门前面不添风险）
 var ROOT = require("./root").ROOT;
 
-/** 跟 install.sh 和 package.json 的 engines 是同一个数：全局 fetch 从 18 才有 */
-var MIN_NODE = 18;
+// 保持可在旧 Node 上运行，不从 node_modules 加载 semver。doctor 测试会与 engines 核对。
+var NODE_REQUIREMENT = "Node.js 22.13.0 或更高的 22.x，或 Node.js 24+";
+var NODE_FIX = "去 nodejs.org 安装受支持的 LTS 版。用 nvm：nvm install 22 && nvm use 22。";
 
 /**
- * 纯判据：facts 进，一句人话出（没毛病就是 null）。
- *
- * 拎成纯函数是因为这几句是用户卡在门外时手里唯一的线索，而「门外」这个状态在测试里
- * 造不出来——真把 Node 降到 16 才能跑一次测试，等于这几句永远没人验。
- *
- * @param {{nodeVersion?:string, minMajor?:number, missingDeps?:string[], packaged?:boolean}} facts
- * @returns {null | {code:string, title:string, fix:string}}
+ * @param {string} version
+ * @returns {boolean|null} null 表示版本号无法识别；启动放行，doctor 提醒。
  */
+function nodeSupported(version) {
+  var match = /^v?(\d+)\.(\d+)\.\d+$/.exec(String(version || ""));
+  if (!match) return null;
+  var major = Number(match[1]);
+  return (major === 22 && Number(match[2]) >= 13) || major >= 24;
+}
+
 /**
  * 缺的包名，最多报三个，后面跟上总数。
  *
- * 只印前三个的时候，一次整体装失败（十三个全没有）和真只少一个包，屏幕上长得一模一样——
- * 而这两种情况该做的事不同：前者是重跑一遍 npm install，后者才是去补那一个。
+ * 只印前三个的时候，整体装失败和只缺几个包看起来一样，附上总数才好区分。
  */
 function nameList(missing) {
   var head = "找不到 " + missing.slice(0, 3).join("、");
   return missing.length > 3 ? head + " 等 " + missing.length + " 个" : head;
 }
 
+/** @param {{nodeVersion?:string, missingDeps?:string[], packaged?:boolean}} facts */
 function bootProblem(facts) {
   facts = facts || {};
-  var min = facts.minMajor || MIN_NODE;
   var raw = String(facts.nodeVersion || "").replace(/^v/, "");
-  var major = parseInt(raw.split(".")[0], 10);
   // 认不出版本号就放行。把一个能跑的装机拦在门外，比漏掉一个老 Node 更糟：
   // 前者是「本来好好的，升级之后打不开了」，后者至少还能跑到真出错的那一步。
-  if (major && major < min) {
+  if (nodeSupported(raw) === false) {
     return {
       code: "node-too-old",
-      title: "Node 版本太老：这台机器上是 v" + raw + "，OpenWorkBuddy 要 " + min + " 以上。",
-      fix: "去 nodejs.org 下 LTS 版覆盖装一遍；macOS 有 Homebrew 的话 `brew install node`；"
-        + "用 nvm 的话 `nvm install 20 && nvm use 20`。装完 `node -v` 显示 v" + min + " 以上就行了。",
+      title: "当前 Node.js v" + raw + " 不受支持，需要 " + NODE_REQUIREMENT + "。",
+      fix: NODE_FIX,
     };
   }
   var missing = facts.missingDeps || [];
@@ -78,8 +78,8 @@ function bootProblem(facts) {
     return {
       code: "deps-missing",
       title: "依赖还没装（" + nameList(missing) + "）。",
-      fix: "在项目目录里跑一次 `npm install`，跑完再启动。"
-        + "国内网络慢的话：`npm install --registry=https://registry.npmmirror.com`。",
+      fix: "在项目目录里跑一次 `npm ci`，跑完再启动。"
+        + "国内网络慢的话：`npm ci --registry=https://registry.npmmirror.com`。",
     };
   }
   return null;
@@ -132,7 +132,6 @@ function enforce(opt) {
   var packaged = !!opt.packaged;
   var problem = bootProblem({
     nodeVersion: process.versions.node,
-    minMajor: MIN_NODE,
     missingDeps: findMissing(rootDir, readDeps(rootDir)),
     packaged: packaged,
   });
@@ -151,4 +150,4 @@ function enforce(opt) {
   process.exit(1);
 }
 
-module.exports = { bootProblem, nameList, findMissing, readDeps, enforce, MIN_NODE, REQUIRED_DEPS, FALLBACK_DEPS };
+module.exports = { bootProblem, nodeSupported, NODE_REQUIREMENT, NODE_FIX, nameList, findMissing, readDeps, enforce, REQUIRED_DEPS, FALLBACK_DEPS };

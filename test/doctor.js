@@ -35,27 +35,34 @@ const eq = (got, want, msg) => ok(got === want, msg, { got, want });
 
 // ── ① 开机闸门：Node 太老 ───────────────────────────────────────────────
 console.log("\n① 开机闸门：Node 太老");
-const old = boot.bootProblem({ nodeVersion: "v16.20.2", minMajor: 18, missingDeps: [] });
+const old = boot.bootProblem({ nodeVersion: "v16.20.2", missingDeps: [] });
 ok(!!old && old.code === "node-too-old", "v16 被拦下", old);
 ok(old && /v16\.20\.2/.test(old.title), "报的是他机器上那个真实版本号，不是一句泛泛的「版本太老」", old && old.title);
-ok(old && /18/.test(old.title), "说了要几以上", old && old.title);
+ok(old && /22\.13\.0/.test(old.title), "说了要几以上", old && old.title);
 ok(old && /nodejs\.org|nvm|brew/.test(old.fix), "给了照着做就能修好的装法", old && old.fix);
-eq(boot.bootProblem({ nodeVersion: "v18.0.0", minMajor: 18, missingDeps: [] }), null, "反向对照：刚好到线的 v18 放行");
-eq(boot.bootProblem({ nodeVersion: "v22.11.0", minMajor: 18, missingDeps: [] }), null, "反向对照：新版本放行");
+const engines = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).engines;
+const locked = JSON.parse(fs.readFileSync(path.join(ROOT, "package-lock.json"), "utf8")).packages[""].engines;
+eq(engines.node, "^22.13.0 || >=24", "package.json 明确声明支持的 Node 版本");
+eq(engines.node, locked.node, "package-lock.json 与 package.json 同步");
+for (const [version, supported] of [["20.20.0", false], ["22.12.99", false], ["22.13.0", true], ["22.23.5", true], ["23.99.0", false], ["24.0.0", true], ["25.0.0", true]]) {
+  const problem = boot.bootProblem({ nodeVersion: version, missingDeps: [] });
+  eq(problem && problem.code, supported ? null : "node-too-old", `启动闸门：Node v${version}`);
+  eq(doctor.verdictNode(version).level, supported ? "ok" : "bad", `doctor 使用同一判据：Node v${version}`);
+}
 // 认不出版本号时的取舍：放行。把一台本来能跑的机器拦在门外，比漏掉一个老 Node 更糟——
 // 前者是「昨天还好好的，升级完打不开了」，后者至少还能跑到真正出错的那一步。
-eq(boot.bootProblem({ nodeVersion: "", minMajor: 18, missingDeps: [] }), null, "版本号认不出来时放行，不拿自己的判据把人锁在门外");
-eq(boot.bootProblem({ nodeVersion: "不是版本号", minMajor: 18, missingDeps: [] }), null, "乱七八糟的版本号也放行");
+eq(boot.bootProblem({ nodeVersion: "", missingDeps: [] }), null, "版本号认不出来时放行，不拿自己的判据把人锁在门外");
+eq(boot.bootProblem({ nodeVersion: "不是版本号", missingDeps: [] }), null, "乱七八糟的版本号也放行");
 
 // ── ② 开机闸门：依赖没装，而且源码版和装机版说的不是同一句 ───────────────
 console.log("\n② 开机闸门：依赖没装");
-const dev = boot.bootProblem({ nodeVersion: "v20.0.0", missingDeps: ["express"], packaged: false });
-ok(dev && /npm install/.test(dev.fix), "源码版让他跑 npm install", dev && dev.fix);
+const dev = boot.bootProblem({ nodeVersion: "v22.13.0", missingDeps: ["express"], packaged: false });
+ok(dev && /npm ci/.test(dev.fix), "源码版让他跑 npm ci", dev && dev.fix);
 ok(dev && /npmmirror/.test(dev.fix), "顺手给了国内镜像——「装不上」跟「没装」是两种卡法", dev && dev.fix);
-const pkg = boot.bootProblem({ nodeVersion: "v20.0.0", missingDeps: ["express"], packaged: true });
-ok(pkg && /Releases|重新下载/.test(pkg.fix), "装机版让他重下安装包（那边压根没有 npm install 这回事）", pkg && pkg.fix);
-ok(pkg && !/npm install/.test(pkg.fix), "★装机版绝不能让他跑 npm install★ 那是一条走不通的路，会白耗一晚上", pkg && pkg.fix);
-// 两样一起坏时先说 Node：在老 Node 上跑 npm install 装出来的树本身就可能是坏的，
+const pkg = boot.bootProblem({ nodeVersion: "v22.13.0", missingDeps: ["express"], packaged: true });
+ok(pkg && /Releases|重新下载/.test(pkg.fix), "装机版让他重下安装包（那边压根没有 npm ci 这回事）", pkg && pkg.fix);
+ok(pkg && !/npm ci/.test(pkg.fix), "★装机版绝不能让他跑 npm ci★ 那是一条走不通的路，会白耗一晚上", pkg && pkg.fix);
+// 两样一起坏时先说 Node：在老 Node 上跑 npm ci 装出来的树本身就可能是坏的，
 // 先让他修依赖等于让他白装一遍
 const both = boot.bootProblem({ nodeVersion: "v16.0.0", missingDeps: ["express"], packaged: false });
 eq(both && both.code, "node-too-old", "Node 和依赖都坏时，先说 Node");
@@ -90,10 +97,10 @@ ok(declared.length > boot.FALLBACK_DEPS.length,
 eq(boot.readDeps(path.join(os.tmpdir(), "根本没有这个目录")).join(","), boot.FALLBACK_DEPS.join(","),
   "package.json 读不出来就退回手写那三个，不是空清单（空清单 = 闸门静默失效）");
 // 一次整体装失败和真只少一个包，屏幕上不能长得一模一样——该做的事不同
-const many = boot.bootProblem({ nodeVersion: "v20.0.0", missingDeps: declared, packaged: false });
+const many = boot.bootProblem({ nodeVersion: "v22.13.0", missingDeps: declared, packaged: false });
 ok(/等 \d+ 个/.test(many.title) && many.title.includes(String(declared.length)),
   "★十三个全没有时报出总数★ 只印前三个的话，整体装失败看着就像只少三个包", many.title);
-const one = boot.bootProblem({ nodeVersion: "v20.0.0", missingDeps: ["express"], packaged: false });
+const one = boot.bootProblem({ nodeVersion: "v22.13.0", missingDeps: ["express"], packaged: false });
 ok(!/等 \d+ 个/.test(one.title) && one.title.includes("express"),
   "反向对照：真只少一个的时候不许硬加「等 N 个」", one.title);
 // 装机版和源码版是两份 package.json：拿这边的清单去查那边，查的就是错的清单
@@ -121,8 +128,8 @@ eq(new Set(said).size, said.length, "五种端口状况说出五句互不相同�
 
 // ── ⑤ 体检：其余几项 ────────────────────────────────────────────────────
 console.log("\n⑤ 体检：其余几项");
-eq(doctor.verdictNode("v25.0.0", 18).level, "ok", "Node 够新");
-eq(doctor.verdictNode("v16.0.0", 18).level, "bad", "反向对照：Node 太老是要处理的，不是「留意一下」");
+eq(doctor.verdictNode("v25.0.0").level, "ok", "Node 够新");
+eq(doctor.verdictNode("v16.0.0").level, "bad", "反向对照：Node 太老是要处理的，不是「留意一下」");
 eq(doctor.verdictDeps([], false).level, "ok", "依赖齐了");
 eq(doctor.verdictDeps(["express"], false).level, "bad", "反向对照：缺依赖");
 const ddOk = doctor.verdictDataDir({ dir: "/x", writable: true, viaEnv: false, exists: true });
@@ -233,7 +240,7 @@ ok(/engines use claude-code/.test(doctor.verdictModels({ channels: 0, keyed: 0, 
 // ── ⑦ 每一条都得给「怎么修」，退出码得说实话 ────────────────────────────
 console.log("\n⑦ 有毛病就必须给怎么修");
 const allBad = [
-  doctor.verdictNode("v16.0.0", 18),
+  doctor.verdictNode("v16.0.0"),
   doctor.verdictDeps(["express"], false),
   doctor.verdictDataDir({ dir: "/x", writable: false, errCode: "EROFS" }),
   doctor.verdictConfig({ file: "/x", exists: true, parsed: false, error: "x" }),
@@ -246,7 +253,7 @@ const noFix = allBad.filter((it) => !it.fix).map((it) => it.name);
 eq(noFix.length, 0, "★每一条坏消息都带着「怎么修」★ 只说哪儿坏了不说怎么办，等于把锅原样还给用户", noFix);
 eq(new Set(allBad.map((it) => it.fix)).size, allBad.length, "八条怎么修互不相同（复制粘贴出来的修法治不了病）");
 eq(doctor.worst(allBad), doctor.LEVELS.bad, "整体结论：有 bad");
-eq(doctor.worst([doctor.verdictNode("v22.0.0", 18)]), doctor.LEVELS.ok, "反向对照：全好时结论是 ok");
+eq(doctor.worst([doctor.verdictNode("v22.13.0")]), doctor.LEVELS.ok, "反向对照：全好时结论是 ok");
 eq(doctor.worst([doctor.verdictConfig({ file: "/x", exists: false })]), doctor.LEVELS.warn, "只有 warn 时结论是 warn（退出码还是 0）");
 
 // ── ⑧ 排版：中文列对得齐 ────────────────────────────────────────────────
@@ -256,7 +263,7 @@ eq(doctor.cols("Node"), 4, "西文按一列算");
 eq(doctor.cols("Node 版本"), 9, "混排也算得对");
 // 三条项目名长短不一（Node 版本 9 列 / 依赖 4 列 / 配置文件 8 列），详情却得从同一列开始
 const three = [
-  doctor.verdictNode("v22.0.0", 18),
+  doctor.verdictNode("v22.13.0"),
   doctor.verdictDeps([], false),
   doctor.verdictConfig({ file: "/x/config.json", exists: true, parsed: true }),
 ];
@@ -268,7 +275,7 @@ const at = three.map((it) => {
 });
 eq(new Set(at).size, 1, "★三行的详情从同一列开始★ padEnd 数的是码位不是显示宽度，拿它对中文列会参差不齐", at);
 ok(at[0] > 0, "而且真量到了东西（-1 说明这行压根没画出来）", at);
-ok(doctor.render([doctor.verdictNode("v16.0.0", 18)]).includes("怎么修："),
+ok(doctor.render([doctor.verdictNode("v16.0.0")]).includes("怎么修："),
   "render 把「怎么修」也画出来了（判得对但不显示等于没判）");
 
 // ── ⑨ /api/ping 得是免登录的，而且排在登录闸前面 ────────────────────────
@@ -484,7 +491,7 @@ try {
         config: { server: { port: freePort, host: "127.0.0.1" } },
         engines: { BUILTIN: { label: "内置引擎" } },
         workspaceDir: tmp,
-        bootCheck: { MIN_NODE: 18, findMissing: () => [], readDeps: () => ({}) },
+        bootCheck: { findMissing: () => [], readDeps: () => ({}) },
         which: gWhich, platform,
       });
       const oldPort = process.env.PORT; delete process.env.PORT;

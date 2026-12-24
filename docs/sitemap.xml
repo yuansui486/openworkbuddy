@@ -1,129 +1,111 @@
-<?xml version='1.0' encoding='utf-8'?>
-<urlset xmlns:html="http://www.w3.org/1999/xhtml" xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/zh/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/zh/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/guides/user.html</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/guides/user.html" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/guides/user.html" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/guides/user.html" />
+    <loc>https://catcatuncle.github.io/AijentraWork/guides/user.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/guides/user.html" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/guides/user.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/guides/user.html" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/zh/guides/user.html</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/guides/user.html" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/guides/user.html" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/guides/user.html" />
+    <loc>https://catcatuncle.github.io/AijentraWork/zh/guides/user.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/guides/user.html" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/guides/user.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/guides/user.html" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/guides/developer.html</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/guides/developer.html" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/guides/developer.html" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/guides/developer.html" />
+    <loc>https://catcatuncle.github.io/AijentraWork/guides/developer.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/guides/developer.html" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/guides/developer.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/guides/developer.html" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/zh/guides/developer.html</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/guides/developer.html" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/guides/developer.html" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/guides/developer.html" />
+    <loc>https://catcatuncle.github.io/AijentraWork/zh/guides/developer.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/guides/developer.html" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/guides/developer.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/guides/developer.html" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/alternatives/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/alternatives/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/zh/alternatives/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/zh/alternatives/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/alternatives/claude-cowork/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/claude-cowork/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/claude-cowork/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/claude-cowork/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/alternatives/claude-cowork/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/claude-cowork/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/claude-cowork/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/claude-cowork/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/zh/alternatives/claude-cowork/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/claude-cowork/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/claude-cowork/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/claude-cowork/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/zh/alternatives/claude-cowork/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/claude-cowork/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/claude-cowork/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/claude-cowork/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/alternatives/codex/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/codex/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/codex/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/codex/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/alternatives/codex/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/codex/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/codex/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/codex/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/zh/alternatives/codex/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/codex/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/codex/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/codex/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/zh/alternatives/codex/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/codex/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/codex/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/codex/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/alternatives/doubao/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/doubao/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/doubao/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/doubao/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/alternatives/doubao/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/doubao/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/doubao/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/doubao/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/zh/alternatives/doubao/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/doubao/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/doubao/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/doubao/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/zh/alternatives/doubao/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/doubao/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/doubao/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/doubao/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/alternatives/qwen/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/qwen/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/qwen/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/qwen/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/alternatives/qwen/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/qwen/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/qwen/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/qwen/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/zh/alternatives/qwen/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/qwen/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/qwen/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/qwen/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/zh/alternatives/qwen/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/qwen/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/qwen/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/qwen/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/alternatives/deepseek-agent/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/deepseek-agent/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/deepseek-agent/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/deepseek-agent/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/alternatives/deepseek-agent/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/deepseek-agent/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/deepseek-agent/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/deepseek-agent/" />
   </url>
   <url>
-    <loc>https://catcatuncle.github.io/openworkbuddy/zh/alternatives/deepseek-agent/</loc>
-    <lastmod>2026-10-16</lastmod>
-    <html:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/openworkbuddy/alternatives/deepseek-agent/" />
-    <html:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/openworkbuddy/zh/alternatives/deepseek-agent/" />
-    <html:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/openworkbuddy/alternatives/deepseek-agent/" />
+    <loc>https://catcatuncle.github.io/AijentraWork/zh/alternatives/deepseek-agent/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://catcatuncle.github.io/AijentraWork/alternatives/deepseek-agent/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://catcatuncle.github.io/AijentraWork/zh/alternatives/deepseek-agent/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://catcatuncle.github.io/AijentraWork/alternatives/deepseek-agent/" />
   </url>
 </urlset>

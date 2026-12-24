@@ -1,0 +1,30 @@
+// Save as check.cjs in the repository root, alongside sample.xlsx. Run: node check.cjs
+// Uses only synthetic Office data; no model, account or service credentials needed.
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+const assert = require("node:assert/strict");
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aijentra-read-"));
+process.env.OPENWORKBUDDY_HOME = path.join(tmp, "home");
+async function run() {
+  const { mod } = require("./test/lib/mod");
+  const tools = require(mod("tools"));
+  const ws = path.join(tmp, "workspace");
+  fs.mkdirSync(ws);
+  fs.copyFileSync("sample.xlsx", path.join(ws, "sample.xlsx"));
+  const output = [];
+  await tools.withWorkspace(ws, async () => {
+    for (const query of [{sheet:"明细", from:3, to:6}, {sheet:"汇总"}, {sheet:"不存在的表"}]) {
+      const input = {path:"sample.xlsx", ...query};
+      const {isError, content} = await tools.executeTool("read_document", input, {});
+      output.push({input, isError, content});
+    }
+  });
+  console.log(JSON.stringify(output, null, 2));
+  assert.deepEqual(output.map(x => x.isError), [false, false, true]);
+  assert.match(output[0].content, /第 3-6 行/);
+  for (const i of [2,3,4,5]) assert.ok(output[0].content.includes("第"+i+"笔"));
+  assert.doesNotMatch(output[0].content, /第1笔|第6笔|第120笔|工作表「汇总」/);
+  assert.match(output[1].content, /726000/);
+  assert.ok(["明细","汇总"].every(name => output[2].content.includes(name)));
+}
+run().catch(err => { console.error(err); process.exitCode=1; })
+  .finally(() => fs.rmSync(tmp, {recursive:true, force:true}));

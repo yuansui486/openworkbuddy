@@ -11,12 +11,11 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="${OWB_ELECTRON_APP:-$REPO/node_modules/electron/dist/Electron.app}"   # 测试用：指向一个假的 Electron.app 骨架
-[ -x "$SRC/Contents/MacOS/Electron" ] || { echo "❌ 找不到 Electron，请先在仓库目录跑 npm install"; exit 1; }
 [ -f "$REPO/build/icon.icns" ] || { echo "❌ 缺 build/icon.icns"; exit 1; }
 
 NAME="OpenWorkBuddy"
 APP="${OWB_APP_OUT:-$HOME/Applications/$NAME.app}"
-VERSION="$(node -p "require('$REPO/package.json').version")"
+VERSION="$(node -p 'require(process.argv[1]).version' "$REPO/package.json")"
 NODE_DIR="$(dirname "$(command -v node || echo /usr/local/bin/node)")"
 # 烤进 JS 的字符串用 JSON 转义（macOS 自带 bash 3.2 没有 ${var@Q}）
 REPO_JS="$(node -p 'JSON.stringify(process.argv[1])' "$REPO")"
@@ -33,6 +32,16 @@ if [ -e "$APP" ] && ! grep -q "make-mac-app.sh" "$APP/Contents/Resources/app/mai
   echo "   开发壳读本仓库目录。换壳不会删任何数据，但换完看到的是另一份账号和会话。"
   exit 1
 fi
+
+# 新版 Electron 不在 npm ci 时下载二进制。只有选择桌面启动时才装，纯 Web 服务无需下载。
+if [ ! -x "$SRC/Contents/MacOS/Electron" ] && [ -z "${OWB_ELECTRON_APP:-}" ]; then
+  INSTALL_ELECTRON="$REPO/node_modules/.bin/install-electron"
+  [ -x "$INSTALL_ELECTRON" ] || { echo "❌ 缺 Electron 依赖，请先在仓库目录跑 npm ci"; exit 1; }
+  echo "首次运行桌面开发版，正在准备 Electron…"
+  "$INSTALL_ELECTRON" || { echo "❌ Electron 下载失败，请检查网络后重试 npm run app"; exit 1; }
+fi
+[ -x "$SRC/Contents/MacOS/Electron" ] || { echo "❌ 找不到可执行的 Electron：$SRC"; exit 1; }
+
 rm -rf "$APP"
 ditto "$SRC" "$APP"
 

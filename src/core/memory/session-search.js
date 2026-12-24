@@ -27,16 +27,30 @@ const SNIP_PAD = 24;       // 命中片段前后各留这些字
 const LIT_BAND = 1;        // 字面命中比词面 / 语义高出的那一整档（见 rank 里的算分）
 
 /** 把一轮助手回复里的文字抠出来。事件流那种形状（events[]）和老的 {text} 都认 */
-function assistantText(turn) {
-  if (!turn) return "";
-  if (typeof turn.text === "string") return turn.text;
-  const evs = Array.isArray(turn.events) ? turn.events : [];
-  const out = [];
-  for (const e of evs) {
-    if (!e) continue;
-    if (e.type === "text" && e.delta) out.push(String(e.delta));
+function* assistantChunks(turn) {
+  if (!turn) return;
+  if (typeof turn.text === "string") { yield turn.text; return; }
+  for (const e of (Array.isArray(turn.events) ? turn.events : [])) {
+    if (!e || e.type !== "text") continue;
+    const delta = e.delta;
+    if (delta) yield String(delta);
   }
-  return out.join("");
+}
+function assistantText(turn) {
+  return [...assistantChunks(turn)].join("");
+}
+
+/** 等价于 assistantText(turn).trim().slice(0, limit)，只保留摘要需要的前缀。 */
+function assistantPrefix(turn, limit) {
+  let out = "";
+  for (const chunk of assistantChunks(turn)) {
+    const part = out ? chunk : chunk.trimStart();
+    const left = limit - out.length;
+    out += part.slice(0, left);
+    // 截点落在空白中：后面还有正文才是段内空格，否则要去掉末尾空白。
+    if (out.length === limit && (/\S$/.test(out) || /\S/.test(part.slice(left)))) return out;
+  }
+  return out.trimEnd();
 }
 
 /** 这趟产出过哪些文件。人记得住文件名的概率，比记得住标题高得多 */
@@ -57,28 +71,25 @@ function filesOf(sess) {
  * 人说的话排在前面、一句不删（到上限为止）——他要找的就是自己说过的那句；
  * 助手的回复只各取个开头，那是最啰嗦也最不好记的部分，整段收进来只会把人自己的话挤出去。
  */
-function digestOf(sess, max = MAX_DIGEST) {
+function digestOf(sess, max = MAX_DIGEST, names = undefined) {
   const t = Array.isArray(sess && sess.transcript) ? sess.transcript : [];
-  const mine = [];
-  const theirs = [];
-  for (const turn of t) {
-    if (!turn) continue;
-    if (turn.type === "user" && (turn.shown || turn.text)) mine.push(String(turn.shown || turn.text).trim()); // shown=人说的那句，text 可能前面拼着给模型的说明
-    else if (turn.type === "assistant") {
-      const s = assistantText(turn).trim();
-      if (s) theirs.push(s.slice(0, 160));
-    }
-  }
-  const files = filesOf(sess);
-  const parts = [];
-  if (files.length) parts.push(files.join(" "));
-  parts.push(...mine, ...theirs);
+  if (max <= 0) return "";
   let out = "";
-  for (const p of parts) {
-    const sep = out ? "\n" : "";
-    const room = max - out.length - sep.length;   // 分隔符也占位：不减它的话说好 4000，实际每多一段就超一个字
-    if (room <= 0) break;
-    out += sep + p.slice(0, room);
+  // 预算先给文件名和用户原话。只要已经填满，就不用再把流式回复拼成整段。
+  const room = () => max - out.length - (out ? 1 : 0);
+  const append = (s) => { out += (out ? "\n" : "") + s.slice(0, room()); };
+  const files = names || filesOf(sess);
+  if (files.length) append(files.join(" "));
+  for (const turn of t) {
+    if (room() <= 0) return out;
+    // shown 是人说的原话；text 可能拼着给模型的说明。
+    if (turn && turn.type === "user" && (turn.shown || turn.text)) append(String(turn.shown || turn.text).trim());
+  }
+  for (const turn of t) {
+    if (room() <= 0) break;
+    if (!turn || turn.type !== "assistant") continue;
+    const s = assistantPrefix(turn, Math.min(160, room()));
+    if (s) append(s);
   }
   return out;
 }
@@ -95,14 +106,23 @@ function normalize(text) {
 }
 /** 中文没有空格分词，二元组是零依赖下最稳的召回单位（跟 memory.js 同一套口径） */
 function bigrams(text) {
-  const s = normalize(text);
+  return gramsOf(normalize(text));
+}
+function gramsOf(s) {
   const g = new Set();
   for (let i = 0; i < s.length - 1; i++) g.add(s.slice(i, i + 2));
   return g;
 }
 function keywordScore(qGrams, text) {
   if (!qGrams || !qGrams.size) return 0;
-  const g = bigrams(text);
+  const normalized = normalize(text);
+  // 短词能快速排除无重合的摘要，省下为整段正文分配二元组集合的开销。
+  if (qGrams.size <= 8) {
+    let found = false;
+    for (const gram of qGrams) if (normalized.includes(gram)) { found = true; break; }
+    if (!found) return 0;
+  }
+  const g = gramsOf(normalized);
   if (!g.size) return 0;
   let hit = 0;
   for (const x of g) if (qGrams.has(x)) hit++;
@@ -175,15 +195,16 @@ function rank(rows, q, o = {}) {
     const score = (lit ? LIT_BAND + lit : 0) + 0.5 * kw + 0.8 * (vec >= vecMin ? vec : 0);
     if (!lit && kw < kwMin && vec < vecMin) continue;  // 一种都没沾上就别硬凑，凑出来的每一条都是让人多点一次
     const why = inTitle ? WHY.title : inFile ? WHY.file : inBody ? WHY.body : (vec >= vecMin && vec * 0.8 >= kw * 0.5 ? WHY.vec : WHY.kw);
-    hits.push({
-      id: r.id, row: r, score, why,
-      lit, kw: Math.round(kw * 1000) / 1000, vec: Math.round(vec * 1000) / 1000,
-      snippet: snippet(inTitle ? digest : (inFile ? files : digest), inTitle ? "" : w),
-    });
+    hits.push({ id: r.id, row: r, score, why, lit, kw, vec });
   }
   // 分数一样就新的在前：同样贴题的两条，人要的几乎总是刚干过的那条
   hits.sort((a, b) => (b.score - a.score) || (Number(b.row.at || 0) - Number(a.row.at || 0)));
-  return hits.slice(0, limit);
+  return hits.slice(0, limit).map((h) => ({
+    ...h,
+    kw: Math.round(h.kw * 1000) / 1000,
+    vec: Math.round(h.vec * 1000) / 1000,
+    snippet: snippet(h.why === WHY.file ? h.row.files.join(" ") : h.row.digest, h.why === WHY.title ? "" : w),
+  }));
 }
 
 /** 搜完之后跟人交代一句实话：这次是靠什么找的，没靠上的那部分为什么没靠上 */

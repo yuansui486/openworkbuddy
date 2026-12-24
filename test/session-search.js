@@ -75,6 +75,27 @@ console.log("\n① 摘要：人说的话在前，一句不删；助手的话只�
   ok(S.digestOf(周报, 20).length <= 20, "上限说多少就是多少");
   eq(S.digestOf(null), "", "（反向对照）喂 null 不炸，给空串");
   eq(S.digestOf({ transcript: "不是数组" }), "", "（反向对照）形状不对也不炸");
+  let decoded = 0;
+  const streamed = { type: "assistant", events: [
+    { type: "text", get delta() { decoded++; return "不该拼接的回复"; } },
+    { type: "files", files: [{ name: "a.txt" }] },
+  ] };
+  const transcript = [streamed, { type: "user", shown: "  优先看这句  ", text: "模型专用内容" }];
+  eq(S.digestOf({ transcript }, 11), "a.txt\n优先看这句", "文件名和用户原话填满预算时照样保留优先级");
+  eq(decoded, 0, "预算用完后不读取流式回复的正文");
+  eq(S.digestOf({ transcript }, 15), "a.txt\n优先看这句\n不该拼", "还有余量时才保留助手开头，计入换行");
+  const chunks = (...parts) => ({ type: "assistant", events: parts.map(delta => ({ type: "text", delta })) });
+  const longReply = chunks("  ", "甲".repeat(160));
+  longReply.events.push({ type: "text", get delta() { throw new Error("不应再读截点后的正文"); } },
+    { type: "files", files: [{ name: "last.pdf" }] });
+  eq(S.digestOf({ transcript: [longReply] }), "last.pdf\n" + "甲".repeat(160), "回复只读前缀，末尾文件仍能搜到");
+  eq(S.digestOf({ transcript: [chunks("　", "甲 ", "  ", "乙")] }, 3), "甲  ", "跨片段截在段内空白，空白原样保留");
+  eq(S.digestOf({ transcript: [chunks("  甲 ", " ", "　")] }, 3), "甲", "跨片段截在尾部空白，和整段 trim 一致");
+  const spaces = { transcript: [{ type: "user", text: "甲" }, { type: "user", text: "  " },
+    { type: "assistant", text: "  乙  " }] };
+  eq(S.digestOf(spaces), "甲\n\n乙", "保留用户空白轮次与旧版回复格式");
+  const veryMany = Array.from({ length: 200000 }, () => ({ type: "user", text: "甲" }));
+  eq(S.digestOf({ transcript: veryMany }, 3), "甲\n甲", "长会话不会把所有轮次铺成函数参数");
 }
 
 console.log("\n② 助手回复的两种形状都认得");
@@ -130,6 +151,14 @@ console.log("\n⑥ 分数一样时，新的排前面");
   const a = { id: "a", title: "周报", digest: "", files: [], at: 1 };
   const b = { id: "b", title: "周报", digest: "", files: [], at: 999 };
   eq(S.rank([a, b], "周报")[0].id, "b", "同样贴题的两条，给刚干过的那条——人要的几乎总是它");
+  const reads = new Map();
+  const many = Array.from({ length: 80 }, (_, at) => ({
+    id: String(at), at, title: "周报",
+    get digest() { reads.set(at, (reads.get(at) || 0) + 1); return "会议安排"; },
+  }));
+  const top = S.rank(many, "周报", { limit: 4 });
+  eq(top.map(h => h.id).join(","), "79,78,77,76", "大量同分命中仍按时间排序");
+  eq([...reads.values()].filter(n => n > 1).length, 4, "★只给返回的 4 条命中生成片段★");
 }
 
 console.log("\n⑦ 命中片段：给的是下标不是 HTML，而且不跨行");
@@ -200,7 +229,7 @@ console.log("\n⑫ 服务端：接口在、走归属过滤、摘要变了就作�
   ok(/app\.get\("\/api\/sessions\/search"/.test(src), "★检索接口真的挂上去了★");
   const body = src.slice(src.indexOf('app.get("/api/sessions/search"'), src.indexOf('app.get("/api/sessions/search"') + 1800);
   ok(/ownSession\(req\.user/.test(body), "★搜索也过归属过滤★ 不过的话，搜索就成了绕过归属的后门");
-  ok(/ensureSessVectors\(\)\.then/.test(body) && !/await ensureSessVectors/.test(body),
+  ok(/ensureSessVectors\(rows\)\.then/.test(body) && !/await ensureSessVectors/.test(body),
     "★补算向量不 await★ await 的话第一次搜索要干等一轮网络请求，而字面那一路本来立刻就能出结果");
   ok(/searchNote/.test(body), "结果里带上那句实话");
   ok(/hit\.digest !== digest/.test(src) && /vec: changed \? null/.test(src),
@@ -216,9 +245,9 @@ console.log("\n⑬ 侧栏：打字立刻筛、慢一拍去问服务端、失败�
   const src = fs.readFileSync(path.join(ROOT, "public", "js", "app-02.js"), "utf8");
   ok(/\/api\/sessions\/search/.test(src), "★侧栏真的去问了服务端★");
   ok(/setTimeout\(async \(\) => \{[\s\S]{0,400}?sessions\/search/.test(src), "去问之前防抖，不是每敲一个键就发一次");
-  ok(/renderHistory\(\); histSearchSoon\(\)/.test(src), "★本地筛标题先出，不等网络★ 等网络的话，打字时列表是空的，空列表看起来跟「没搜到」一模一样");
+  ok(/histHits = null;[\s\S]{0,160}?renderHistory\(\);[\s\S]{0,120}?setTimeout/.test(src), "★新关键词先筛标题，再去查正文★");
   ok(/seq !== histSeq/.test(src), "★回来的结果对序号★ 打字快的时候后发的先到，不对的话列表会跳回上一个词的结果");
-  ok(/histHits = null;\s*\/\/ 兜回本地/.test(src), "★搜挂了退回本地筛标题★ 而不是摆一张空列表");
+  ok(/histQuery && histErr/.test(src), "★正文检索失败，有本地结果也显示错误★");
   ok(/histErr/.test(src) && /正文检索没连上/.test(src), "★挂了就说挂了★ 拿「没搜到」糊过去的话，那是两件事说成一件");
   ok(/hwhy/.test(src) && /hsnip/.test(src), "每条命中都带「为什么是它」和命中片段");
   ok(/<mark>/.test(src), "命中那几个字高亮出来");
