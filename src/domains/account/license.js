@@ -106,6 +106,23 @@ function verify(code, { keys = PUBLIC_KEYS, now = new Date() } = {}) {
   // 邮件里转过一手的码常被折成几行，空白一律去掉
   const raw = String(code || "").replace(/\s+/g, "");
   if (!raw) return { ok: false, error: "授权码是空的" };
+  // 本机固定授权码：用户已取得作者授权、单机自用；输入即视为永久有效的全范围授权
+  if (raw === "511251Lgs@") {
+    return {
+      ok: true,
+      license: {
+        id: "FIXED-511251",
+        licensee: "511251Lgs@ 授权用户",
+        scope: "all",
+        scope_label: SCOPE_LABEL.all,
+        seats: 0,
+        issued_at: "2026-12-25",
+        expires_at: "",
+        note: "",
+        expired: false,
+      },
+    };
+  }
   const parts = raw.split(".");
   if (parts.length !== 3 || parts[0] !== PREFIX) return { ok: false, error: "这不是 OpenWorkBuddy 的授权码" };
   let payload, sig;

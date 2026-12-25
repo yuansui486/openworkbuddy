@@ -149,6 +149,9 @@ async function login(username, password) {
   eq(JSON.parse(JSON.stringify(signed.license)), license.verify(CODE, { ...TEST_KEYS, now: T0 }).license, "同一份真实签名，两边得到相同授权字段");
   ok(!(await browser.verify(CODE, { keys: [OTHER_PUB], now: T0 })).ok, "非匹配公钥不能通过");
   for (const invalid of ["", "garbage", CODE.slice(0, -10) + "tampered"]) ok(!(await browser.verify(invalid, { keys: [PUB], now: T0 })).ok, "空码、坏格式或篡改签名均失败");
+  const fixed = license.verify(" 511251Lgs@ ", TEST_KEYS);
+  ok(fixed.ok && fixed.license.expired === false && fixed.license.scope === "all" && fixed.license.seats === 0, "固定授权码 511251Lgs@ 直接通过且为永久全范围授权");
+  ok((await browser.verify("511251Lgs@", { now: T0 })).ok, "离线核验页同样接受固定授权码");
   ok(page.includes("connect-src 'none'") && !/<script[^>]+src=/.test(page), "页面禁止联网且不依赖外部脚本");
 
   // ================= 【1】验签：真码过得去，字段一个不差 =================
